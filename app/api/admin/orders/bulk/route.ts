@@ -43,18 +43,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: deleted === orderIds.length, deleted, failed: orderIds.length - deleted, results }, { status: deleted === orderIds.length ? 200 : 409 });
   } else if (action === "courier") {
     // bulk send to Steadfast: per-order (needs order details); failures collected
-    const { createConsignment } = await import("@/lib/steadfast");
+    const { bookCourierOrder } = await import("@/lib/courier-booking");
     const results: { code: string; ok: boolean; error?: string; consignment?: string }[] = [];
     for (const id of orderIds) {
-      const order = await db.order.findUnique({ where: { id }, include: { items: true, payments: { select: { amount: true, kind: true } } } });
-      if (!order) { results.push({ code: "#" + id, ok: false, error: "not found" }); continue; }
-      if (order.courierConsignmentId) { results.push({ code: order.code, ok: false, error: "already sent" }); continue; }
-      const r = await createConsignment(order);
-      if (r.ok && r.data?.consignment_id) {
-        await db.order.update({ where: { id: order.id }, data: { courierName: "Steadfast", courierConsignmentId: String(r.data.consignment_id), courierStatus: r.data.delivery_status || "in_review", status: order.status === "ON_HOLD" ? "SHIPPED" : order.status, courierTracking: JSON.stringify(r.data) } });
-        results.push({ code: order.code, ok: true, consignment: String(r.data.consignment_id) });
-      } else {
-        results.push({ code: order.code, ok: false, error: r.error || "failed" });
+      const order = await db.order.findUnique({ where: { id }, select: { code: true } });
+      try {
+        const r = await bookCourierOrder(id);
+        if (r.ok && r.data?.consignment_id) results.push({ code: order?.code || "#" + id, ok: true, consignment: String(r.data.consignment_id) });
+        else results.push({ code: order?.code || "#" + id, ok: false, error: r.error || "failed" });
+      } catch {
+        results.push({ code: order?.code || "#" + id, ok: false, error: "Booking could not be confirmed. Check Steadfast by invoice before retrying." });
       }
     }
     const sent = results.filter((r) => r.ok).length;

@@ -14,6 +14,7 @@ import { notifyHeroMounted } from "@/components/view-transition";
 // LiveWatching import removed — live views OFF per user request
 import SoldCount from "@/components/sold-count";
 import { normAlpha, ALPHA_ORDER } from "@/lib/size-rec";
+import { colorThumbnailLimit, colorThumbnailVisibility } from "@/lib/color-thumbnails";
 
 type V = { id: number; size: string | null; color: string | null; stock: number; price: number | null; image?: string | null };
 type P = {
@@ -64,6 +65,30 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
   const { add } = useCart();
   const router = useRouter();
   const N = product.images.length;
+
+  // Keep at most two visible rows by default, based on the actual available width.
+  // Hidden colors are not rendered until requested, so they cannot receive keyboard focus.
+  const colorRowRef = useRef<HTMLDivElement>(null);
+  const [colorLimit, setColorLimit] = useState<number | null>(null);
+  const [showAllColors, setShowAllColors] = useState(false);
+  useLayoutEffect(() => { setShowAllColors(false); }, [product.id]);
+  useLayoutEffect(() => {
+    const row = colorRowRef.current;
+    if (!row) { setColorLimit(null); return; }
+    const measure = () => {
+      const style = getComputedStyle(row);
+      const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      if (row.clientWidth > 0) setColorLimit(colorThumbnailLimit(row.clientWidth - padding, parseFloat(style.columnGap) || 0));
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(row);
+    window.addEventListener("resize", measure);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [colorFamily.length, product.id]);
+  const colorVisibility = colorThumbnailVisibility(colorFamily.length + 1, colorLimit, showAllColors);
+  const hiddenColorCount = colorVisibility.hidden;
+  const visibleColorFamily = colorFamily.slice(0, Math.max(0, colorVisibility.visible - 1));
 
   // card → product morph: tell the pending view transition the hero is on screen
   // (components/view-transition.ts). Layout effect = before the browser's next frame.
@@ -457,39 +482,41 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
           {colorFamily.length > 0 && (
             <div className="color-family">
               <div className="opt-label">Color {product.colorName ? <span style={{ textTransform: "none", letterSpacing: 0 }}>— {product.colorName}</span> : null}</div>
-              <div className="color-family-row" role="listbox" aria-label="Color">
+              <div className="color-family-row" ref={colorRowRef} id="product-color-options" role="group" aria-label="Available colors">
                 <Link
                   href={"/products/" + product.slug}
                   className="color-swatch active"
-                  role="option"
-                  aria-selected="true"
+                  aria-current="page"
                   aria-label={`${product.colorName || product.title} (current)`}
                   title={`${product.colorName || product.title} (current)`}
                 >
                   {product.colorImage
-                    ? <img src={imgSrc(product.colorImage, 200) || product.colorImage} srcSet={imgSrcSet(product.colorImage, THUMB_WIDTHS)} sizes="44px"
-                           alt={product.colorName || product.title} width={44} height={44} loading="lazy" decoding="async" />
+                    ? <img src={imgSrc(product.colorImage, 200) || product.colorImage} srcSet={imgSrcSet(product.colorImage, THUMB_WIDTHS)} sizes="72px"
+                           alt={product.colorName || product.title} width={72} height={90} loading="lazy" decoding="async" />
                     : <span className="color-swatch-fallback" aria-hidden>{(product.colorName || "?").slice(0, 1)}</span>}
                 </Link>
-                {colorFamily.map((c) => (
+                {visibleColorFamily.map((c) => (
                   <Link
                     key={c.id}
                     href={"/products/" + c.slug}
                     onPointerEnter={() => { for (const im of c.warmImages || []) warmImage(im); if (c.colorImage) warmImage(c.colorImage); }}
                     onTouchStart={() => { for (const im of c.warmImages || []) warmImage(im); if (c.colorImage) warmImage(c.colorImage); }}
                     className="color-swatch"
-                    role="option"
-                    aria-selected="false"
                     aria-label={`${c.colorName || c.slug}`}
                     title={c.colorName || c.slug}
                   >
                     {c.colorImage
-                      ? <img src={imgSrc(c.colorImage, 200) || c.colorImage} srcSet={imgSrcSet(c.colorImage, THUMB_WIDTHS)} sizes="44px"
-                             alt={c.colorName || c.slug} width={44} height={44} loading="lazy" decoding="async" />
+                      ? <img src={imgSrc(c.colorImage, 200) || c.colorImage} srcSet={imgSrcSet(c.colorImage, THUMB_WIDTHS)} sizes="72px"
+                             alt={c.colorName || c.slug} width={72} height={90} loading="lazy" decoding="async" />
                       : <span className="color-swatch-fallback" aria-hidden>{(c.colorName || "?").slice(0, 1)}</span>}
                   </Link>
                 ))}
               </div>
+              {hiddenColorCount > 0 && (
+                <button type="button" className="color-family-more" aria-expanded={showAllColors} aria-controls="product-color-options" onClick={() => setShowAllColors((visible) => !visible)}>
+                  {showAllColors ? "Show fewer colors" : `Show all colors (${hiddenColorCount} more)`}
+                </button>
+              )}
             </div>
           )}
 

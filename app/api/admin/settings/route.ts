@@ -11,7 +11,8 @@ export async function GET(req: Request) {
   const g = await requirePerm("settings", req);
   if ("res" in g) return g.res;
   const settings = envFallback(await getSettings(true));
-  if (settings.checkout) delete settings.checkout.giftWrapFee;
+  settings.checkout = { ...(settings.checkout || {}), codEnabled: true };
+  delete settings.checkout.giftWrapFee;
   return NextResponse.json({ settings: maskAdminSettings(settings), hasCourierKeys: !!(settings.courier?.apiKey && settings.courier?.secretKey), hasMetaToken: !!settings.integrations?.metaAccessToken });
 }
 
@@ -76,7 +77,7 @@ export async function PUT(req: Request) {
   }
   const current = await getSettings(true);
   const merged = mergeSettingsValue(current[group], value);
-  if (group === "checkout") delete merged.giftWrapFee;
+  if (group === "checkout") { delete merged.giftWrapFee; merged.codEnabled = true; }
   if (group === "integrations" && (value.metaTestEventCode === "" || value.metaTestEventCode === "-" || value.metaTestEventCode === null)) delete merged.metaTestEventCode;
   // same for TikTok: an empty test code must not be persisted as "" and then sent as one
   if (group === "integrations" && (value.tiktokTestEventCode === "" || value.tiktokTestEventCode === "-" || value.tiktokTestEventCode === null)) delete merged.tiktokTestEventCode;

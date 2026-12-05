@@ -5,7 +5,6 @@ import { seoKeywords } from "@/lib/seo";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { db } from "@/lib/db";
 import { getSettings, publicSettings } from "@/lib/settings";
-import { readPolicy } from "@/lib/policy";
 import { getCategories } from "@/lib/catalog";
 import { navCats } from "@/lib/category-tree";
 import { Header, Footer, Announcement } from "@/components/chrome";
@@ -103,7 +102,6 @@ export default async function PDP(props: { params: Promise<{ slug: string }>; se
 
   const s = await getSettings();
   const cfg = publicSettings(s);
-  const pol = readPolicy(s);
   const cats = await getCategories();
   // Compact recommendations only need the cover, title, price and product link.
   const relSelect = { id: true, title: true, slug: true, price: true, images: { select: { url: true }, orderBy: { position: "asc" }, take: 1 } } as const;
@@ -123,9 +121,7 @@ export default async function PDP(props: { params: Promise<{ slug: string }>; se
   // Shape follows Google's Merchant listing spec (checked against
   // developers.google.com/search/docs/appearance/structured-data/merchant-listing, updated
   // 2026-09-08). Three things in here used to be invisible to Google:
-  //   · `shippingDetails` / `hasMerchantReturnPolicy` were sitting on Product. Google reads them
-  //     from the OFFER — at Product level they are ignored, so the shipping and free-returns
-  //     annotations never had anything to read.
+  //   · `shippingDetails` belongs on the Offer. The unsupported old return markup is omitted.
   //   · the strikethrough price used `PriceSpecification.previousPrice`, which is not a
   //     schema.org property; the supported form is a UnitPriceSpecification carrying
   //     `priceType: https://schema.org/StrikethroughPrice`.
@@ -225,22 +221,8 @@ export default async function PDP(props: { params: Promise<{ slug: string }>; se
       } : {}),
       ...(p.preorder && p.preorderDate ? { availabilityStarts: new Date(p.preorderDate).toISOString().slice(0, 10) } : {}),
       ...(shippingDetails.length ? { shippingDetails } : {}),
-      /* Return terms come from admin → Policies (lib/policy.ts), the same values the /returns
-         page prints — Google requires the marked-up policy to be the one the site actually
-         shows, and this is the only way the two can't drift apart. `merchantReturnLink` is the
-         recommended pointer at that page. */
-      hasMerchantReturnPolicy: {
-        "@type": "MerchantReturnPolicy",
-        applicableCountry: "BD",
-        returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-        merchantReturnDays: pol.returnDays,
-        returnMethod: "https://schema.org/ReturnByMail",
-        // ReturnFeesCustomerResponsibility (not ReturnShippingFees) is the value for "the buyer
-        // arranges and pays the return courier" — the latter would additionally require a
-        // returnShippingFeesAmount we have no number for.
-        returnFees: pol.freeReturnCourier ? "https://schema.org/FreeReturn" : "https://schema.org/ReturnFeesCustomerResponsibility",
-        merchantReturnLink: siteBase + "/returns",
-      },
+      // The owner-confirmed policy is inspection at delivery plus a two-day exchange.
+      // Omit the former mail-return schema: it falsely promised a post-delivery return window.
     },
   };
   if (p.sku) jsonLd.sku = p.sku;

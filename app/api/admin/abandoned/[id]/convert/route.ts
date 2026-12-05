@@ -25,7 +25,6 @@ export async function POST(req: Request, props: { params: Promise<{ id: string }
     if (!original) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const contact = validateRecoveryContact(original);
     const s = await getSettings(true);
-    if (s.checkout?.codEnabled === false) throw new RecoveryError("Cash on Delivery is disabled");
     const risk = await assessRisk({ phone: contact.phone, address: contact.address, ip: "admin-recovery" }, s.fraud);
     if (risk.level === "CRITICAL") throw new RecoveryError("This order is blocked by fraud rules", 403);
     const coupon = typeof s.marketing?.recoveryCoupon === "string" ? s.marketing.recoveryCoupon.trim().toUpperCase() : null;

@@ -33,8 +33,7 @@ export default function CheckoutPage() {
   const shipCfg = recoveryPricing?.shipping || cfg?.shipping || {};
   const inside = nonNegativeAmount(shipCfg.insideDhaka, 80);
   const outside = nonNegativeAmount(shipCfg.outsideDhaka, 140);
-  const checkoutCfg = recoveryPricing?.checkout || cfg?.checkout;
-  const codEnabled = checkoutCfg?.codEnabled !== false;
+  const checkoutCfg = cfg?.checkout;
   const manual = checkoutCfg?.manualPayments || {};
   /* Every manual channel carries the same shape so the payment card can render one
      instructions block for all of them: what to do, which number/account to send to (and
@@ -502,8 +501,7 @@ export default function CheckoutPage() {
             </div>
 
             <div className="checkout-payment-list">
-              {codEnabled && (
-                <label className={"checkout-pm-card" + (payment === "COD" ? " selected" : "")}>
+              <label className={"checkout-pm-card" + (payment === "COD" ? " selected" : "")}>
                   <input
                     className="checkout-area-input"
                     type="radio"
@@ -516,8 +514,7 @@ export default function CheckoutPage() {
                   <span className="checkout-pm-text">
                     <span className="checkout-pm-title">Cash on delivery</span>
                   </span>
-                </label>
-              )}
+              </label>
 
               {manualOptions.length > 0 && (() => {
                 const active = manualOptions.find((m) => m.id === payment) || manualOptions[0];
@@ -644,9 +641,6 @@ export default function CheckoutPage() {
                 );
               })()}
 
-              {!codEnabled && manualOptions.length === 0 && (
-                <span className="checkout-payment-disabled">No payment method available right now.</span>
-              )}
             </div>
 
             {pmError && <div className="err checkout-pm-error" role="alert">{pmError}</div>}
@@ -740,7 +734,7 @@ export default function CheckoutPage() {
           fixed` child of a transformed/filtered ancestor would be positioned against that
           ancestor instead of the viewport. */}
       <div className="checkout-submit-bar">
-        <button className="btn btn-accent checkout-submit" onClick={placeOrder} disabled={busy || cbusy || !codEnabled || recoveryStage === "choice"} aria-busy={busy || undefined}>
+        <button className="btn btn-accent checkout-submit" onClick={placeOrder} disabled={busy || cbusy || recoveryStage === "choice"} aria-busy={busy || undefined}>
           {busy && <span className="spinner" aria-hidden="true" />}
           <span>{busy ? "Processing order…" : "Place order"}</span>
           {!busy && (

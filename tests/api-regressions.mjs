@@ -183,7 +183,9 @@ try {
   check('an explicitly zero delivery fee stays zero', free.order.deliveryFee === 0 && free.order.total === 200);
   await save('shipping', { insideDhaka: 80 });
   await save('checkout', { codEnabled: false });
-  await expect('server refuses COD when disabled in settings', '/api/checkout', { json: await checkout(p) }, 400);
+  check('admin settings force COD on', (await request('/api/admin/settings')).body?.settings?.checkout?.codEnabled === true);
+  await db.setting.update({ where: { key: 'checkout' }, data: { value: JSON.stringify({ codEnabled: false }) } });
+  await expect('COD stays available even if an old setting disables it', '/api/checkout', { json: await checkout(p) }, 200);
   await save('checkout', { codEnabled: true, onlinePaymentEnabled: true });
   await expect('online-payment toggle cannot authorize an arbitrary payment method', '/api/checkout', { json: await checkout(p, { paymentMethod: 'BOGUS' }) }, 400);
 

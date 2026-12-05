@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { getSettings, publicSettings } from "@/lib/settings";
 import { getCategories } from "@/lib/catalog";
-import { navCats } from "@/lib/category-tree";
+import { navCats, shopCategoryCounts, shopCategoryIds } from "@/lib/category-tree";
 import { productSearchWhere, resolveCategorySlug, clean } from "@/lib/search";
 import { Header, Footer, Announcement } from "@/components/chrome";
 import { ProductCard } from "@/components/parts";
@@ -62,7 +62,8 @@ export default async function ProductsPage(props: { searchParams: Promise<SP> })
     return "/products" + (params.toString() ? "?" + params.toString() : "");
   };
   const catCounts = await db.product.groupBy({ by: ["categoryId"], where: { status: "ACTIVE" }, _count: { _all: true } });
-  const countMap = new Map(catCounts.map((c) => [c.categoryId, c._count._all]));
+  const directCounts = new Map(catCounts.map((c) => [c.categoryId, c._count._all]));
+  const countMap = shopCategoryCounts(cats, directCounts);
   const activeTotal = catCounts.reduce((a, c) => a + c._count._all, 0);
   // real variant sizes across active products (natural sort: 28…40, then S…XL)
   const vsRows = await db.productVariant.findMany({
@@ -131,9 +132,8 @@ async function Results({ sp, cats, sizes, unknownCategory }: { sp: SP; cats: { i
   if (sp.category) {
     const c = cats.find((x) => x.slug === sp.category);
     if (c) {
-      // a main category (e.g. Winter Limited) shows products of ALL its sub-categories
-      const childIds = cats.filter((x: any) => x.parentId === c.id).map((x: any) => x.id);
-      where.categoryId = { in: [c.id, ...childIds] };
+      // Share the exact scope with the count on each category pill.
+      where.categoryId = { in: shopCategoryIds(cats, c.id) };
     }
   }
   if (sp.min || sp.max) {
@@ -184,7 +184,7 @@ async function Results({ sp, cats, sizes, unknownCategory }: { sp: SP; cats: { i
   };
 
   return (
-    <ShopLayout count={totalMatching} cats={navCats(cats)} sizes={sizes}>
+    <ShopLayout count={sp.size || sp.color ? products.length : totalMatching} cats={navCats(cats)} sizes={sizes}>
       {activeChips.length > 0 && (
         <div className="chips">
           {activeChips.map((c) => (

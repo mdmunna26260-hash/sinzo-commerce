@@ -1,14 +1,29 @@
 "use client";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { afetch, copyText } from "@/lib/afetch";
+import { refreshAbandonedCount } from "@/components/admin/abandoned-count";
 
 const money = (n: number) => "৳" + Math.round(n).toLocaleString("en-IN");
 const STATUS_PILL: Record<string, string> = { OPEN: "PENDING", RECOVERED: "SHIPPED", CONVERTED: "DELIVERED" };
 
-export default function MarketingClient({ abandoned, sources, recCouponInit, recSettings }: any) {
+export default function MarketingClient({ abandoned, totalAbandoned, page, pageSize, sources, recCouponInit, recSettings }: any) {
   const router = useRouter();
   const [items, setItems] = useState(abandoned);
+  useEffect(() => { setItems(abandoned); }, [abandoned]);
+  // Refresh the displayed queue as well as the navigation badge while this page is open.
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState !== "hidden") router.refresh(); };
+    const interval = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    return () => { clearInterval(interval); window.removeEventListener("focus", refresh); };
+  }, [router]);
+  const refreshQueue = () => { refreshAbandonedCount(); router.refresh(); };
+  const goPage = (next: number) => {
+    const params = new URLSearchParams(window.location.search);
+    if (next === 1) params.delete("page"); else params.set("page", String(next));
+    router.push("/admin/marketing" + (params.size ? "?" + params.toString() : ""));
+  };
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -36,9 +51,6 @@ export default function MarketingClient({ abandoned, sources, recCouponInit, rec
     } catch { setRecMsg("Network error. Check reminder status/provider logs before retrying."); } finally { setRecBusy(false); }
   };
 
-  const open = items.filter((a: any) => a.status === "OPEN");
-  const recovered = items.filter((a: any) => a.status !== "OPEN");
-  const rate = items.length ? Math.round((recovered.length / items.length) * 100) : 0;
 
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(""), 2600); };
 
@@ -51,13 +63,16 @@ export default function MarketingClient({ abandoned, sources, recCouponInit, rec
 
   const markRecovered = async (a: any, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!confirm("Mark this checkout as recovered and remove it from the follow-up list? This does not create an order.")) return;
     setBusy(true);
-    const r = await afetch("/api/admin/abandoned/" + a.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "RECOVERED" }) });
-    if (r.ok) {
-      setItems((xs: any[]) => xs.map((x) => x.id === a.id ? { ...x, status: "RECOVERED" } : x));
-      flash("✓ Marked as RECOVERED" + (a.phone ? " — phone: " + a.phone : ""));
-    } else flash("Failed");
-    setBusy(false);
+    try {
+      const r = await afetch("/api/admin/abandoned/" + a.id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "RECOVERED" }) });
+      if (r.ok) {
+        setItems((xs: any[]) => xs.filter((x) => x.id !== a.id));
+        refreshQueue();
+        flash("✓ Marked as RECOVERED" + (a.phone ? " — phone: " + a.phone : ""));
+      } else flash("Could not update checkout. Please refresh and try again.");
+    } catch { flash("Network error — please try again."); } finally { setBusy(false); }
   };
 
   const copyRecovery = async (a: any, e: React.MouseEvent) => {
@@ -88,8 +103,8 @@ export default function MarketingClient({ abandoned, sources, recCouponInit, rec
       if (!confirm(`Create a real COD order using CURRENT product prices/stock? Total: ${money(quote.total)} · ${quote.area === "INSIDE_DHAKA" ? "Inside Dhaka" : "Outside Dhaka"}. Stock is deducted only at delivery.`)) return;
       const r = await afetch(`/api/admin/abandoned/${a.id}/convert`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedTotal: quote.total }) });
       const result = await r.json(); if (!r.ok) throw new Error(result.error || "Could not create order");
-      setItems((rows: any[]) => rows.map(row => row.id === a.id ? { ...row, status: "CONVERTED" } : row));
-      flash(`Order ${result.code} created · ${money(result.total)}`); router.refresh();
+      setItems((rows: any[]) => rows.filter(row => row.id !== a.id));
+      flash(`Order ${result.code} created · ${money(result.total)}`); refreshQueue();
     } catch (e: any) { flash(e.message || "Failed"); } finally { setBusy(false); }
   };
 
@@ -98,7 +113,7 @@ export default function MarketingClient({ abandoned, sources, recCouponInit, rec
     if (!confirm("Delete this abandoned checkout?")) return;
     setBusy(true);
     const r = await afetch("/api/admin/abandoned/" + a.id, { method: "DELETE" });
-    if (r.ok) { setItems((xs: any[]) => xs.filter((x) => x.id !== a.id)); flash("Deleted"); }
+    if (r.ok) { setItems((xs: any[]) => xs.filter((x) => x.id !== a.id)); flash("Deleted"); refreshQueue(); }
     setBusy(false);
   };
 
@@ -113,7 +128,7 @@ export default function MarketingClient({ abandoned, sources, recCouponInit, rec
         return !(x.status === "OPEN" && age > 14 * 86400000);
       }));
       flash("✓ " + (j.deleted || 0) + " old checkouts deleted");
-      router.refresh();
+      refreshQueue();
     } else flash("Failed");
     setBusy(false);
   };
@@ -130,30 +145,29 @@ export default function MarketingClient({ abandoned, sources, recCouponInit, rec
         </div>
       </div>
       {msg && <div className="noti ok">{msg}</div>}
-      <div className="kpis kpis-3" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
-        <div className="kpi"><div className="k-label">Abandoned Checkouts</div><div className="k-val">{open.length}</div><div className="k-sub">not recovered</div></div>
-        <div className="kpi"><div className="k-label">Recovered</div><div className="k-val">{items.filter((a: any) => a.status === "RECOVERED").length}</div></div>
-        <div className="kpi"><div className="k-label">Recovery Rate</div><div className="k-val">{rate}%</div></div>
+      <div className="kpis" style={{ gridTemplateColumns: "1fr" }}>
+        <div className="kpi"><div className="k-label">Abandoned Checkouts</div><div className="k-val">{totalAbandoned}</div><div className="k-sub">Open checkouts with no saved activity for 45 minutes · count is per checkout, not per customer</div></div>
       </div>
       <div className="adm-cols" style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 16, alignItems: "start"  }}>
         <div className="acard">
           <div className="acard-h">
-            <h3>Abandoned Checkouts (latest 50)</h3>
+            <h3>Abandoned Checkouts</h3>
             <button className="abtn sm danger" onClick={deleteOld2wk} disabled={busy}>🗑 Delete 2wk+ old</button>
           </div>
-          <div className="tbl-scroll">
-            <table className="tbl">
-              <thead><tr><th>Date</th><th>Items</th><th>Value</th><th>Status</th><th>Actions</th></tr></thead>
+          <p className="abandoned-explainer">No saved checkout activity for 45+ minutes. A customer may still be browsing or return; check for an order before contacting or converting.</p>
+          <div className="tbl-scroll abandoned-table-wrap">
+            <table className="tbl abandoned-table">
+              <thead><tr><th>Last activity</th><th>Items</th><th>Value</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>
-                {items.length === 0 && <tr><td colSpan={5} style={{ color: "var(--muted)", padding: 30 }}>No abandoned checkouts recorded yet.</td></tr>}
+                {items.length === 0 && <tr><td colSpan={5} style={{ color: "var(--muted)", padding: 30 }}>{page > 1 ? "No checkouts on this page. Go back to see the current list." : "No inactive open checkouts to follow up."}</td></tr>}
                 {items.map((a: any) => (
                   <Fragment key={a.id}>
                   <tr key={a.id} className="abandoned-row" style={{ cursor: "pointer" }} onClick={() => setExpanded(expanded === a.id ? null : a.id)} title="Tap for details">
-                    <td style={{ fontSize: 12.5 }}>{new Date(a.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{a.recoveryEmailedAt ? <div style={{ color: "var(--ok)", fontSize: 10.5 }}>✉ SMTP accepted</div> : a.recoveryAttemptedAt ? <div style={{ color: "var(--danger)", fontSize: 10.5 }}>{a.recoveryError ? "⚠ reminder needs review" : "Sending / delivery uncertain"}</div> : null}</td>
-                    <td style={{ fontSize: 12.5 }}>{a.cart.map((i: any) => i.title + " ×" + i.qty).join(", ").slice(0, 80)}</td>
-                    <td><b>{money(a.total)}</b></td>
-                    <td><span className={"pill " + (STATUS_PILL[a.status] || "PENDING")}>{a.status}</span></td>
-                    <td style={{ whiteSpace: "nowrap" }}>
+                    <td data-label="Last activity" style={{ fontSize: 12.5 }}>{new Date(a.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{a.recoveryEmailedAt ? <div style={{ color: "var(--ok)", fontSize: 10.5 }}>✉ SMTP accepted</div> : a.recoveryAttemptedAt ? <div style={{ color: "var(--danger)", fontSize: 10.5 }}>{a.recoveryError ? "⚠ reminder needs review" : "Sending / delivery uncertain"}</div> : null}</td>
+                    <td data-label="Items" style={{ fontSize: 12.5 }}><button type="button" className="abandoned-expand" aria-expanded={expanded === a.id} onClick={(e) => { e.stopPropagation(); setExpanded(expanded === a.id ? null : a.id); }}>{a.cart.map((i: any) => i.title + " ×" + i.qty).join(", ").slice(0, 80) || "View checkout"} <span aria-hidden="true">{expanded === a.id ? "−" : "+"}</span></button></td>
+                    <td data-label="Value"><b>{money(a.total)}</b></td>
+                    <td data-label="Status"><span className={"pill " + (STATUS_PILL[a.status] || "PENDING")}>ABANDONED</span></td>
+                    <td data-label="Actions" className="abandoned-actions">
                       {a.phone && <button className="abtn sm" title="Copy phone" onClick={(e) => copyPhone(e, a.phone)}>📋</button>}{" "}
                       {a.status === "OPEN" && (
                         <>
@@ -170,7 +184,7 @@ export default function MarketingClient({ abandoned, sources, recCouponInit, rec
                     </td>
                   </tr>
                   {expanded === a.id && (
-                    <tr key={a.id + "-detail"}>
+                    <tr key={a.id + "-detail"} className="abandoned-details">
                       <td colSpan={5} className="ad-row" style={{ padding: 16 }}>
                         <div className="adm-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18  }}>
                           <div>
@@ -219,6 +233,11 @@ export default function MarketingClient({ abandoned, sources, recCouponInit, rec
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="abandoned-pagination" aria-label="Abandoned checkout pages">
+            <span>Page {page} · {totalAbandoned} checkout{totalAbandoned === 1 ? "" : "s"}</span>
+            <div><button className="abtn sm" disabled={page <= 1} onClick={() => goPage(page - 1)}>Previous</button>{" "}
+            <button className="abtn sm" disabled={page * pageSize >= totalAbandoned} onClick={() => goPage(page + 1)}>Next</button></div>
           </div>
         </div>
         <div>

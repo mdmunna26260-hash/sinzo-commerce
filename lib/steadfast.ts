@@ -18,12 +18,12 @@ function authHeaders(cfg: { apiKey: string; secretKey: string }) {
   return { "Api-Key": cfg.apiKey, "Secret-Key": cfg.secretKey, "Content-Type": "application/json", Accept: "application/json" };
 }
 
-export async function createConsignment(order: any): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string }> {
+export async function createConsignment(order: any): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string; safeToRetry?: boolean }> {
   let codAmount: number;
   try { codAmount = courierCollectAmount(order); }
-  catch (error) { return { ok: false, configured: true, error: error instanceof Error ? error.message : "Review order before courier booking." }; }
+  catch (error) { return { ok: false, configured: true, safeToRetry: true, error: error instanceof Error ? error.message : "Review order before courier booking." }; }
   const cfg = await steadfastCfg();
-  if (!cfg.configured) return { ok: false, configured: false, error: "Not Configured: add Steadfast API Key & Secret in Admin > Settings > Courier" };
+  if (!cfg.configured) return { ok: false, configured: false, safeToRetry: true, error: "Not Configured: add Steadfast API Key & Secret in Admin > Settings > Courier" };
   const body = {
     invoice: order.code,
     recipient_name: order.name,

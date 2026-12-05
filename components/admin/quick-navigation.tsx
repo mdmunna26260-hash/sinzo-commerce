@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { adminToken } from "@/lib/afetch";
 import { nextDockScroll, type DockScrollState } from "@/lib/dock-scroll";
+import { useAbandonedCount } from "@/components/admin/abandoned-count";
 
 const shortcuts = [
   { href: "/admin/orders", label: "Orders", permission: "orders", icon: "M6 3h12l3 4v14H3V7zM3 7h18M8 11a4 4 0 0 0 8 0" },
@@ -15,6 +16,7 @@ const shortcuts = [
 ];
 
 export default function AdminQuickNavigation({ allowed }: { allowed: string[] | null }) {
+  const abandonedCount = useAbandonedCount();
   const dock = useRef<HTMLElement>(null);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -58,8 +60,9 @@ export default function AdminQuickNavigation({ allowed }: { allowed: string[] | 
                 onPointerEnter={(event) => { if (event.pointerType === "mouse") setPreviewIndex(index); }}
                 onPointerDown={() => setPreviewIndex(index)} onPointerUp={() => setPreviewIndex(null)}
                 onFocus={() => setPreviewIndex(index)} onBlur={() => setPreviewIndex(null)}
-                prefetch={false} aria-label={item.label} title={item.label} aria-current={active ? "page" : undefined}>
+                prefetch={false} aria-label={item.permission === "marketing" && abandonedCount !== null ? `${item.label}: ${abandonedCount}` : item.label} title={item.permission === "marketing" && abandonedCount !== null ? `${item.label}: ${abandonedCount}` : item.label} aria-current={active ? "page" : undefined}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={item.icon} /></svg>
+                {item.permission === "marketing" && abandonedCount !== null && <span className="admin-dock-badge" aria-hidden="true">{abandonedCount > 99 ? "99+" : abandonedCount}</span>}
               </Link>
             );
           })}

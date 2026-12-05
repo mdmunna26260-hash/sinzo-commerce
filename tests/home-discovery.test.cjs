@@ -47,3 +47,9 @@ test('new homepage sections are inserted in their intended positions without rea
   assert.ok(ids.indexOf('recently') > ids.indexOf('limited'));
   assert.deepEqual(ids.filter((id) => old.some((section) => section.id === id)), old.map((section) => section.id));
 });
+
+test('homepage hero gives mobile shoppers six seconds to read each slide', () => {
+  const fs = require('node:fs');
+  const page = fs.readFileSync('app/page.tsx', 'utf8');
+  assert.match(page, /<HeroCarousel\b[^>]*intervalMs=\{6000\}/);
+});
