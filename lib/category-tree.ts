@@ -73,3 +73,17 @@ export function navCats<T extends CatLike>(cats: T[]): { name: string; slug: str
     slug: c.slug,
   }));
 }
+
+/** The shop category filter includes the selected category and its direct children.
+ * Keep the pill counts based on the same IDs so the two never disagree. */
+export function shopCategoryIds(cats: IdParent[], id: number): number[] {
+  return [id, ...cats.filter((category) => category.parentId === id && category.id !== id).map((category) => category.id)];
+}
+
+/** Roll up active-product counts using the exact same scope as the shop filter.
+ * Do not add these overlapping counts together for the overall catalogue total. */
+export function shopCategoryCounts(cats: IdParent[], directCounts: Map<number | null, number>): Map<number, number> {
+  return new Map(cats.map((category) => [category.id,
+    shopCategoryIds(cats, category.id).reduce((sum, id) => sum + (directCounts.get(id) || 0), 0),
+  ]));
+}

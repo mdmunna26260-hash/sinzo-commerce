@@ -15,12 +15,12 @@ const IS_PROD = process.env.NODE_ENV === "production";
  * ------------------------------------------------------------------------- */
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net",
+  "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://analytics.tiktok.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   // product images can be any host (admin pastes a URL) — keep images open, lock the rest
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://www.google-analytics.com https://www.facebook.com https://graph.facebook.com",
+  "connect-src 'self' https://www.google-analytics.com https://www.facebook.com https://graph.facebook.com https://analytics.tiktok.com",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",

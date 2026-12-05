@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/admin-guard";
-import { createConsignment, checkStatusByConsignment } from "@/lib/steadfast";
+import { checkStatusByConsignment } from "@/lib/steadfast";
+import { bookCourierOrder } from "@/lib/courier-booking";
 import { logAudit } from "@/lib/auth";
 import { emailCustomerStatus } from "@/lib/notify";
 import { updateOrder } from "@/lib/order-mutations";
@@ -13,15 +14,10 @@ export async function POST(req: Request, props: Ctx) {
   if ("res" in g) return g.res;
   const id = Number(params.id);
   if (!Number.isSafeInteger(id) || id <= 0) return NextResponse.json({ error: "Invalid order ID" }, { status: 400 });
-  const order = await db.order.findUnique({ where: { id }, include: { items: true, payments: { select: { amount: true, kind: true } } } });
-  if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
-  if (["DELIVERED", "CANCELLED", "RETURNED"].includes(order.status)) return NextResponse.json({ error: "Closed orders cannot be sent to courier" }, { status: 400 });
-  if (order.courierConsignmentId) return NextResponse.json({ error: "Already sent to courier (" + order.courierConsignmentId + ")" }, { status: 400 });
-  const r = await createConsignment(order);
-  if (r.ok && r.data?.consignment_id) {
-    await db.order.update({ where: { id: order.id }, data: { courierName: "Steadfast", courierConsignmentId: String(r.data.consignment_id), courierStatus: r.data.delivery_status || "in_review", status: order.status === "ON_HOLD" ? "SHIPPED" : order.status, courierTracking: JSON.stringify(r.data) } });
+  const r = await bookCourierOrder(id);
+  if (r.ok && r.data?.consignment_id && "order" in r && r.order) {
+    const order = r.order;
     await logAudit(g.user.email, "COURIER_SENT", `${order.code} → Steadfast consignment ${r.data.consignment_id} tracking ${r.data.tracking_code || "-"}`);
-    // customer email: parcel handed to Steadfast (in review)
     if (order.email) {
       emailCustomerStatus(order.email, order.name, { code: order.code, total: order.total, area: order.area, courierName: "Steadfast" }, "in_review").catch(() => {});
     }

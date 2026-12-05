@@ -20,9 +20,10 @@ test('checkout: the order row is NOT created with capiPurchaseSentAt already sta
     'stamping the flag at creation makes the send-guard below always false');
 });
 
-test('checkout: the guard still stamps the flag immediately before the send', () => {
-  assert.match(source, /if \(!order\.capiPurchaseSentAt\) \{[\s\S]{0,200}?capiPurchaseSentAt: new Date\(\)/,
-    'the flag must be set inside the guard, before sending, so retries stay idempotent');
+test('checkout: awaits both bounded attempts and stamps only after successful delivery', () => {
+  assert.match(source, /Promise\.allSettled\(\[metaPromise, tiktokPromise\]\)/);
+  assert.match(source, /results\.every\([\s\S]*?capiPurchaseSentAt: new Date\(\)/);
+  assert.ok(source.indexOf('capiPurchaseSentAt: new Date()') > source.indexOf('Promise.allSettled'));
 });
 
 test('checkout: server-side Purchase is sent to both Meta and TikTok with the same event id', () => {

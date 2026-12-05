@@ -73,7 +73,7 @@ export async function sendCapi(evt: CapiEvent): Promise<{ ok: boolean; configure
   if (testCode) payload.test_event_code = testCode;
   try {
     const res = await fetch(`https://graph.facebook.com/v18.0/${pixelId}/events?access_token=${encodeURIComponent(token)}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(5000),
     });
     const json: any = await res.json().catch(() => ({}));
     const ok = res.ok && !json.error;

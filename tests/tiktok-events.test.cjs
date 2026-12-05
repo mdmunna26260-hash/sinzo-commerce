@@ -14,7 +14,7 @@ function tiktokLoader(settings) {
 }
 
 const PIXEL = '7614577081535627280';
-const TOKEN = 'cdb3b6a29cac0452bd5dbf08d64776e216c381d5';
+const TOKEN = 'test-token-not-a-real-secret';
 
 test('sendTikTokEvent: not configured → no network call, reports configured:false', async () => {
   const { sendTikTokEvent } = tiktokLoader({});
@@ -91,4 +91,12 @@ test('safeTikTokPixelId: accepts real ids, rejects anything that could break out
   assert.equal(safeTikTokPixelId(''), '');
   assert.equal(safeTikTokPixelId(null), '');
   assert.equal(safeTikTokPixelId('a'.repeat(41)), '', 'over-long ids are dropped');
+});
+
+
+test('sendTikTokEvent does not treat a missing response code as success', async () => {
+  const { sendTikTokEvent } = tiktokLoader({ integrations: { tiktokPixelId: PIXEL, tiktokAccessToken: TOKEN } });
+  global.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+  const r = await sendTikTokEvent({ event: 'Purchase', eventId: 'missing-code' });
+  assert.equal(r.ok, false);
 });

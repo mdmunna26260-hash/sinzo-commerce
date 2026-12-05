@@ -65,5 +65,5 @@ export const PDP_SIZES = `(max-width: 899px) 100vw, calc(52vw - 120px)`;
 export const PDP_SRC_WIDTH = 800;
 
 /* small square/portrait thumbs: PDP strip (72px), mobile strip (56px), cart rows (100px),
-   checkout lines (52px), order rows (38px), colour swatches (44px) */
+   checkout lines (52px), order rows (38px), colour thumbnails (72px) */
 export const THUMB_WIDTHS = [200, 300];

@@ -70,14 +70,12 @@ export async function POST(req: Request) {
     await ensureExtraTables();
     const s = envFallback(await getSettings(true));
     const shipCfg = s.shipping || {};
-    const checkoutCfg = s.checkout || {};
     if (paymentMethod !== "COD" && !MANUAL[paymentMethod]) {
       return NextResponse.json({ error: "This payment method is not available. Please use Cash on Delivery." }, { status: 400 });
     }
     if (paymentMethod !== "COD" && trxId.length < 6) {
       throw new CheckoutValidationError("Please enter the transaction ID (TrxID) you received after sending the money");
     }
-    if (checkoutCfg.codEnabled === false) return NextResponse.json({ error: "Cash on Delivery is currently disabled. Please contact support." }, { status: 400 });
 
     const products = await db.product.findMany({
       where: { id: { in: [...new Set(lines.map((i) => i.productId))] }, status: "ACTIVE" },
@@ -155,11 +153,6 @@ export async function POST(req: Request) {
           code: "TEMP-" + crypto.randomUUID(), name, phone: cleanPhone, email: email || null,
           address, area, notes: notes || null,
           subtotal, discount, comboDiscount: comboSavings, giftDiscount: giftSavings || 0, deliveryFee, total, couponCode: appliedCode,
-          /* capiPurchaseSentAt is deliberately NOT set here. It is the "already sent" flag for
-             the server-side Purchase below; writing it at creation time made that guard always
-             false, so the direct CAPI/TikTok call from this route never ran (only the
-             browser-triggered /api/track/event copy went out). It is stamped right before the
-             send instead, which is the check-and-set the comment below describes. */
           paymentMethod, paymentTrxId: paymentMethod === "COD" ? null : trxId,
           paymentSenderNumber: paymentMethod === "COD" ? null : senderNumber || null,
           paymentStatus: "PENDING", status: risk.level === "HIGH" ? "ON_HOLD" : "PENDING",
@@ -180,11 +173,10 @@ export async function POST(req: Request) {
     if (result.reused) return NextResponse.json({ ok: true, code, total, risk: order.riskLevel, reused: true });
 
     // --- server-side Purchase via Meta CAPI (dedup with browser pixel by event_id) ---
-    // idempotency: the flag is set in the same transaction that created the order;
-    // duplicate POSTs return early via `reused`, and any later retry sees the flag.
+    // Wait for bounded server-side attempts before responding: fire-and-forget can be
+    // terminated by the runtime. The legacy single flag is NOT a durable per-platform outbox.
     if (!order.capiPurchaseSentAt) {
-      await db.order.update({ where: { id: order.id }, data: { capiPurchaseSentAt: new Date() } }).catch(() => {});
-      sendCapi({
+      const metaPromise = sendCapi({
         eventName: "Purchase",
         eventId: purchaseEventId || `srv_purchase_${order.id}`, // SAME id the thank-you pixel uses
         eventSourceUrl: req.headers.get("referer") || undefined,
@@ -199,10 +191,10 @@ export async function POST(req: Request) {
           content_ids: orderItems.map((i) => String(i.productId)),
           contents: orderItems.map((i) => ({ id: String(i.productId), quantity: i.qty, item_price: i.price })),
         },
-      }).catch(() => {});
+      });
       /* TikTok Events API — same event_id as the thank-you page's ttq.track('Purchase'),
          so the browser and server copies of the sale collapse into one conversion. */
-      sendTikTokEvent({
+      const tiktokPromise = sendTikTokEvent({
         event: "Purchase",
         eventId: purchaseEventId || `srv_purchase_${order.id}`,
         eventSourceUrl: req.headers.get("referer") || undefined,
@@ -211,7 +203,11 @@ export async function POST(req: Request) {
           currency: "BDT", value: total, content_type: "product", order_id: code,
           contents: orderItems.map((i) => ({ content_id: String(i.productId), content_type: "product", price: i.price, quantity: i.qty })),
         },
-      }).catch(() => {});
+      });
+      const results = await Promise.allSettled([metaPromise, tiktokPromise]);
+      if (results.every((r) => r.status === "fulfilled" && (r.value.ok || !r.value.configured))) {
+        await db.order.update({ where: { id: order.id }, data: { capiPurchaseSentAt: new Date() } }).catch(() => {});
+      }
     }
 
     // customer order-confirmation email (if email given + SMTP configured)

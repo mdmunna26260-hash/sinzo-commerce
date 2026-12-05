@@ -70,11 +70,11 @@ export async function sendTikTokEvent(evt: TikTokEvent): Promise<{ ok: boolean; 
     const res = await fetch("https://business-api.tiktok.com/open_api/v1.3/event/track/", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Access-Token": token },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(payload), signal: AbortSignal.timeout(5000),
     });
     const json: any = await res.json().catch(() => ({}));
     // TikTok answers 200 even for rejected events; code 0 is the only real success.
-    const ok = res.ok && (json.code === 0 || json.code === undefined);
+    const ok = res.ok && json.code === 0;
     const error = ok ? undefined : (json.message || json.msg || `HTTP ${res.status}`);
     await db.trackingEvent.create({ data: { name: evt.event, eventId: evt.eventId, source: "tiktok", payload: JSON.stringify({ properties: evt.properties, matchKeys: Object.keys(user), response: json }), ok, error } }).catch(() => {});
     return { ok, configured: true, error };

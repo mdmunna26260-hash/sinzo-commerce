@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { afetch, withToken } from "@/lib/afetch";
 import { ThemeIconToggle, ThemeSwitchRow } from "./theme-toggle";
+import { useAbandonedCount } from "@/components/admin/abandoned-count";
 
 const NAV: { group: string; gicon: string; items: { href: string; label: string; icon: string; badge?: string }[] }[] = [
   { group: "Overview", gicon: "M3 13h8V3H3v10zm10 8h8V11h-8v10zM3 21h8v-6H3v6zM13 9h8V3h-8v6z", items: [
@@ -27,7 +28,7 @@ const NAV: { group: string; gicon: string; items: { href: string; label: string;
     { href: "/admin/reviews", label: "Reviews", icon: "M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z" },
     { href: "/admin/sms", label: "SMS", icon: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5" },
     { href: "/admin/loyalty", label: "Loyalty & Referral", icon: "M12 2l2.9 6 6.1.9-4.5 4.3 1.1 6.3L12 16.6 6.4 19.5l1.1-6.3L3 8.9 9.1 8z" },
-    { href: "/admin/marketing", label: "Marketing", icon: "M3 11l18-7-7 18-2.5-7.5z" },
+    { href: "/admin/marketing", label: "Marketing", icon: "M3 11l18-7-7 18-2.5-7.5z", badge: "abandoned" },
     { href: "/admin/campaigns", label: "Newsletter & Push", icon: "M4 4h16v16H4zM4 7l8 6 8-6" },
     { href: "/admin/blog", label: "Blog", icon: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M11 9H8" },
   ]},
@@ -122,6 +123,7 @@ function GlobalSearch({ token, link }: { token: string; link: (href: string) => 
 
 export default function Sidebar({ pending, lowStock }: { pending: number; lowStock: number }) {
   const path = usePathname();
+  const abandonedCount = useAbandonedCount();
   const router = useRouter();
   const sp = useSearchParams();
   const urlT = sp.get("t") || "";
@@ -320,13 +322,13 @@ export default function Sidebar({ pending, lowStock }: { pending: number; lowSto
           <div className={"grp-items" + (isOpen ? " is-open" : "")} id={"nav-grp-" + g.group.replace(/\s+/g, "-")} aria-hidden={!isOpen}>
             <div className="grp-items-inner">
               {g.items.map((it) => {
-                const badge = it.badge === "pending" ? pending : it.badge === "stock" ? lowStock : 0;
+                const badge = it.badge === "pending" ? pending : it.badge === "stock" ? lowStock : it.badge === "abandoned" ? (abandonedCount ?? 0) : 0;
                 const isActive = path.startsWith(it.href);
                 return (
                   <Link key={it.href} href={link(it.href)} onClick={() => setMenuOpen(false)} className={isActive ? "active" : ""} title={isCollapsed ? it.label : undefined} data-tip={it.label}>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={it.icon} /></svg>
                     <span className="nav-label" style={{ flex: 1 }}>{it.label}</span>
-                    {badge > 0 && <span className={"nav-badge" + (it.badge === "stock" ? " warn" : "")}>{badge > 99 ? "99+" : badge}</span>}
+                    {(badge > 0 || (it.badge === "abandoned" && abandonedCount !== null)) && <span className={"nav-badge" + (it.badge === "stock" ? " warn" : "")} aria-label={it.badge === "abandoned" ? `${badge} abandoned checkouts` : undefined}>{badge > 99 ? "99+" : badge}</span>}
                   </Link>
                 );
               })}

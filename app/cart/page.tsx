@@ -225,7 +225,7 @@ export default function CartPage() {
             </div>
           )}
           <div className="trust">
-            <span>🔒 Secure checkout</span><span>💵 Cash on Delivery</span><span>↩ 7-day returns</span>
+            <span>🔒 Secure checkout</span><span>💵 Cash on Delivery</span><span>↩ Return before rider leaves · 2-day exchange</span>
           </div>
         </aside>
       </div>

@@ -30,7 +30,7 @@ export async function getSettings(force = false): Promise<SettingsMap> {
   return out;
 }
 export function publicSettings(s: SettingsMap) {
-  const checkout = { ...(s.checkout || {}) };
+  const checkout = { ...(s.checkout || {}), codEnabled: true };
   delete checkout.giftWrapFee;
   return {
     store: s.store, theme: s.theme, shipping: {

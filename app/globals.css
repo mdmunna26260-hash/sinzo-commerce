@@ -1867,15 +1867,23 @@ input::placeholder, textarea::placeholder { color: #b0aaa1; }
 }
 
 /* ================================================================
-   COLOR FAMILY SELECTOR — linked color products (circular swatches)
+   COLOR FAMILY SELECTOR — linked color products (gallery-style thumbnails)
    ================================================================ */
 .color-family { margin: 2px 0 14px; }
-.color-family-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.color-family-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  padding: 6px 6px 10px;
+}
 .color-swatch {
   position: relative;
-  width: 44px;
-  height: 44px;
-  border-radius: 99px;
+  width: 72px;
+  height: 90px;
+  flex: 0 0 72px;
+  border-radius: 8px;
   overflow: hidden;
   border: 1.5px solid var(--line);
   padding: 0;
@@ -1894,8 +1902,9 @@ input::placeholder, textarea::placeholder { color: #b0aaa1; }
 }
 .color-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .color-swatch-fallback { font-size: 15px; font-weight: 700; color: var(--muted); }
+.color-family-more { min-height: 44px; border: 0; padding: 0 6px; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.color-family-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 600px) {
-  .color-swatch { width: 40px; height: 40px; }
   .color-family-row { gap: 10px; }
 }
 
@@ -2383,10 +2392,9 @@ html.theme-transition *::after {
   .review-form input, .review-form textarea { font-size: 16px; }
 }
 
-/* Color family swatches on very small screens */
+/* Keep larger thumbnails readable on narrow phones. */
 @media (max-width: 380px) {
-  .color-swatch { width: 36px !important; height: 36px !important; }
-  .color-family-row { gap: 8px !important; }
+  .color-family-row { gap: 8px; }
 }
 
 /* Checkout summary mobile spacing — natural flow (no sticky bottom) */

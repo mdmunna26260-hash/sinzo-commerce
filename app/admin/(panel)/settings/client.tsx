@@ -496,36 +496,9 @@ export default function SettingsClient({ groups, user, userCount, hasCourier, co
 
       {tab === "Policies" && (
         <div className="acard"><div className="acard-h"><h3>Returns &amp; Exchange</h3></div>
-          <div className="acard-b form-grid">
-            <div className="full" style={{ fontSize: 12.5, color: "var(--muted)" }}>
-              Ei value gulo /returns page e dekhay <b>ar</b> Google er Product markup e <code>MerchantReturnPolicy</code> hisebe jay.
-              Ek jaygay bodlale dutoi bodle jabe — page ar markup kokhono alada hobe na.
-            </div>
-            <SettingsField groups={g} onChange={setG} k="returnDays" label="Return window (days from delivery)" type="number" group="policies" />
-            <SettingsField groups={g} onChange={setG} k="damageReportHours" label="Hours to report a wrong/damaged item" type="number" group="policies" />
-            <SettingsField groups={g} onChange={setG} k="refundTime" label="Refund time (as shown to customer)" group="policies" />
-            <SettingsField groups={g} onChange={setG} k="refundMethod" label="Refund method (COD orders)" group="policies" />
-            <SettingsField groups={g} onChange={setG} k="updated" label="Last updated (shown on the page)" group="policies" />
-            <div className="af full">
-              <label>Exchange note</label>
-              <textarea rows={3} value={g.policies?.exchangeNote ?? ""} onChange={(e) => setG({ ...g, policies: { ...g.policies, exchangeNote: e.target.value } })} />
-            </div>
-            <div className="af full">
-              <label>What can&apos;t be returned (ek line e ekta)</label>
-              <textarea rows={4} value={g.policies?.nonReturnable ?? ""} onChange={(e) => setG({ ...g, policies: { ...g.policies, nonReturnable: e.target.value } })} placeholder={"Innerwear, for hygiene reasons.\nWorn or washed items."} />
-            </div>
-            <div className="af full">
-              <label>Extra note (optional — page er niche ekta section hisebe dekhay)</label>
-              <textarea rows={3} value={g.policies?.note ?? ""} onChange={(e) => setG({ ...g, policies: { ...g.policies, note: e.target.value } })} />
-            </div>
-            <div className="af full">
-              <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}>
-                <input type="checkbox" checked={g.policies?.freeReturnCourier !== false} onChange={(e) => setG({ ...g, policies: { ...g.policies, freeReturnCourier: e.target.checked } })} />
-                Return courier amra bori (free return)
-              </label>
-              <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>Uncheck korle page e &quot;you send it back&quot; dekhabe, ar Google markup e <code>ReturnFeesCustomerResponsibility</code> jabe.</div>
-            </div>
-            <div className="full">{saveBtn("policies")}</div>
+          <div className="acard-b">
+            <p>Check and return before the delivery rider leaves. Exchanges are available within 2 days for undamaged products with original tags.</p>
+            <p style={{ color: "var(--muted)", fontSize: 13 }}>This owner-confirmed policy is shown on the product, cart, and returns pages. Older policy settings are retained but no longer published.</p>
           </div>
         </div>
       )}
@@ -613,7 +586,7 @@ export default function SettingsClient({ groups, user, userCount, hasCourier, co
         <div className="adm-split adm-split-even" style={{ marginBottom: 0 }}>
           <div className="acard"><div className="acard-h"><h3>Checkout</h3></div>
             <div className="acard-b">
-              <label style={{ display: "flex", gap: 8, fontSize: 13.5, padding: "6px 0" }}><input type="checkbox" checked={!!g.checkout?.codEnabled} onChange={(e) => setG({ ...g, checkout: { ...g.checkout, codEnabled: e.target.checked } })} /> Cash on Delivery enabled</label>
+              <p style={{ fontSize: 13.5, padding: "6px 0" }}>Cash on Delivery is always enabled.</p>
               <label style={{ display: "flex", gap: 8, fontSize: 13.5, padding: "6px 0" }}><input type="checkbox" checked={!!g.checkout?.onlinePaymentEnabled} onChange={(e) => setG({ ...g, checkout: { ...g.checkout, onlinePaymentEnabled: e.target.checked } })} /> Online payment enabled (needs gateway — bKash/Nagad/SSLCommerz, add keys in .env)</label>
               <div style={{ marginTop: 12 }}>{saveBtn("checkout")}</div>
             </div>

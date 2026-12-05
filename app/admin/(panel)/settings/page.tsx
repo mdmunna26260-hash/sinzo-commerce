@@ -1,7 +1,6 @@
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { getSettings, envFallback } from "@/lib/settings";
-import { POLICY_DEFAULTS } from "@/lib/policy";
 import { maskAdminSettings } from "@/lib/settings-values";
 import SettingsClient from "./client";
 export const dynamic = "force-dynamic";
@@ -23,8 +22,6 @@ export default async function SettingsPage(props: { searchParams: Promise<any> }
     store: s.store, theme: s.theme, shipping: s.shipping, homepage: s.homepage,
     checkout: s.checkout, fraud: s.fraud, seo: s.seo, maintenance: s.maintenance, courier: courierCfg,
     notifications: notificationsCfg, integrations: s.integrations, homeSections: s.homeSections,
-    // defaults first, then whatever is stored — so a fresh install opens this tab showing the
-    // real values the /returns page is already rendering instead of a wall of empty boxes
-    policies: { ...POLICY_DEFAULTS, ...(s.policies || {}) },
+    policies: s.policies || {}, // legacy settings are retained but no longer published
   }} />;
 }
