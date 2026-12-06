@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/admin-guard";
 import { updateOrder, ORDER_STATUSES, PAYMENT_STATUSES } from "@/lib/order-mutations";
 import { logAudit } from "@/lib/auth";
+import { isCourierAccount } from "@/lib/courier-account";
 import { deleteAdminOrder } from "@/lib/order-deletion";
 export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
@@ -43,12 +44,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: deleted === orderIds.length, deleted, failed: orderIds.length - deleted, results }, { status: deleted === orderIds.length ? 200 : 409 });
   } else if (action === "courier") {
     // bulk send to Steadfast: per-order (needs order details); failures collected
+    const account = body.account === undefined ? "primary" : body.account;
+    if (!isCourierAccount(account)) return NextResponse.json({ error: "Invalid Steadfast account" }, { status: 400 });
     const { bookCourierOrder } = await import("@/lib/courier-booking");
     const results: { code: string; ok: boolean; error?: string; consignment?: string }[] = [];
     for (const id of orderIds) {
       const order = await db.order.findUnique({ where: { id }, select: { code: true } });
       try {
-        const r = await bookCourierOrder(id);
+        const r = await bookCourierOrder(id, account);
         if (r.ok && r.data?.consignment_id) results.push({ code: order?.code || "#" + id, ok: true, consignment: String(r.data.consignment_id) });
         else results.push({ code: order?.code || "#" + id, ok: false, error: r.error || "failed" });
       } catch {
@@ -56,7 +59,7 @@ export async function POST(req: Request) {
       }
     }
     const sent = results.filter((r) => r.ok).length;
-    await logAudit(g.user.email, "BULK_COURIER", `${sent}/${results.length} sent to Steadfast`);
+    await logAudit(g.user.email, "BULK_COURIER", `${sent}/${results.length} sent to Steadfast ${account}`);
     return NextResponse.json({ ok: true, sent, failed: results.length - sent, results });
   } else {
     return NextResponse.json({ error: "Unknown bulk action" }, { status: 400 });

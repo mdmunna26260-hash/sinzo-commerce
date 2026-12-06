@@ -10,7 +10,7 @@ import { MAX_HERO_SLIDES } from "@/lib/home-hero";
 const TABS = ["Store", "Theme", "Homepage Layout", "Shipping", "Policies", "Courier", "Checkout & Fraud", "Notifications", "SEO & Maintenance"];
 
 
-function CourierTestBadge() {
+function CourierTestBadge({ account = "primary" }: { account?: "primary" | "secondary" }) {
   const [state, setState] = useState<{ busy: boolean; msg: string; ok: boolean }>({ busy: false, msg: "", ok: false });
   const testLock = useRef(false);
   const test = async () => {
@@ -18,7 +18,7 @@ function CourierTestBadge() {
     setState({ busy: true, msg: "Steadfast API call…" , ok: false });
     testLock.current = true;
     try {
-      const r = await afetch("/api/admin/courier/test", { method: "POST" });
+      const r = await afetch("/api/admin/courier/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account }) });
       const j = await r.json();
       if (r.ok && j.ok) setState({ busy: false, msg: "✓ " + (j.detail || "Connected"), ok: true });
       else if (j.configured === false) setState({ busy: false, msg: "⚠ " + (j.error || "Not configured"), ok: false });
@@ -28,7 +28,6 @@ function CourierTestBadge() {
   };
   return (
     <span style={{ display: "inline-flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-      <span className="risk-badge risk-LOW">CONFIGURED</span>
       <button className="abtn" onClick={test} disabled={state.busy}>{state.busy ? "Testing…" : "Test Connection"}</button>
       {state.msg && <span style={{ fontSize: 12.5, color: state.ok ? "var(--ok)" : "var(--danger)" }}>{state.msg}</span>}
     </span>
@@ -533,15 +532,24 @@ export default function SettingsClient({ groups, user, userCount, hasCourier, co
         <>
           {!hasCourier && <div className="cfg-note">⚠ Steadfast is <b>NOT CONFIGURED</b> — enter your API Key &amp; Secret Key below. Until then, "Send to Steadfast" will show a configuration warning instead of fake success.</div>}
           {hasCourier && <CourierTestBadge />}
-          <div className="acard"><div className="acard-h"><h3>Steadfast Courier</h3></div>
+          <div className="acard"><div className="acard-h"><h3>Steadfast Courier — Account 1</h3></div>
             <div className="acard-b form-grid">
               <SettingsField groups={g} onChange={setG} k="apiUrl" label="API URL" group="courier" />
               <SettingsField groups={g} onChange={setG} k="merchantId" label="Steadfast Merchant ID (receipt-e print hobe)" group="courier" />
-              <SettingsField groups={g} onChange={setG} k="apiKey" label="API Key" group="courier" />
-              <SettingsField groups={g} onChange={setG} k="secretKey" label="Secret Key" group="courier" />
+              <SettingsField groups={g} onChange={setG} k="apiKey" label="API Key" type="password" group="courier" />
+              <SettingsField groups={g} onChange={setG} k="secretKey" label="Secret Key" type="password" group="courier" />
               <SettingsField groups={g} onChange={setG} k="insideDhaka" label="Inside Dhaka charge (৳)" type="number" group="courier" />
               <SettingsField groups={g} onChange={setG} k="outsideDhaka" label="Outside Dhaka charge (৳)" type="number" group="courier" />
               <div className="full">{saveBtn("courier")}</div>
+            </div>
+          </div>
+          <div className="acard" style={{ marginTop: 16 }}><div className="acard-h"><h3>Steadfast Courier — Account 2</h3></div>
+            <div className="acard-b form-grid">
+              <div className="full" style={{ fontSize: 12.5, color: "var(--muted)" }}>Alada merchant-er API credentials din. Booking-er shomoy account choose korben. Account slot kono onno merchant-er jonno replace korben na — purono parcel tracking er upor nirvor kore.</div>
+              <SettingsField groups={g} onChange={setG} k="secondApiKey" label="Account 2 API Key" type="password" group="courier" />
+              <SettingsField groups={g} onChange={setG} k="secondSecretKey" label="Account 2 Secret Key" type="password" group="courier" />
+              <div className="full">{saveBtn("courier")}</div>
+              <div className="full"><CourierTestBadge account="secondary" /></div>
             </div>
           </div>
           <div className="acard" style={{ marginTop: 16 }}><div className="acard-h"><h3>Steadfast FREE Fraud Check</h3>

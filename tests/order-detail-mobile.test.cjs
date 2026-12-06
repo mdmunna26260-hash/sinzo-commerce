@@ -15,6 +15,7 @@ function screen(options = {}) {
     'next/link': { __esModule: true, default: 'Link' },
     'next/navigation': { useRouter: () => ({ refresh() {} }) },
     '@/components/dates': { FmtDate: 'FmtDate' },
+    '@/components/admin/courier-account-picker': { useCourierAccountPicker: () => ({ chooseAccount: async () => options.account === null ? null : options.account || 'primary', picker: null }) },
     '@/lib/phone': loader()('lib/phone.ts'),
     '@/lib/order-whatsapp': loader()('lib/order-whatsapp.ts'),
     '@/lib/afetch': { withToken: x => x, copyText: async () => true, afetch: async (url, opts) => { calls.push([url, opts]); if (options.request) return options.request(url, opts); throw Error('Network offline'); } },

@@ -1,4 +1,6 @@
 import webpush from "web-push";
+import { safePushEndpoint } from "./push-endpoint";
+import { acquireOutbound } from "./outbound-budget";
 import { db } from "./db";
 import { ensureExtraTables } from "./db-ensure";
 
@@ -48,32 +50,37 @@ export type PushPayload = { title: string; body?: string; url?: string; tag?: st
 
 type Sub = { id: number; endpoint: string; p256dh: string; auth: string };
 
-export async function sendPushToSubs(subs: Sub[], payload: PushPayload): Promise<{ sent: number; failed: number; removed: number }> {
-  if (!subs.length) return { sent: 0, failed: 0, removed: 0 };
+export async function sendPushToSubs(subs: Sub[], payload: PushPayload): Promise<{ sent: number; failed: number; removed: number; throttled: number }> {
+  if (!subs.length) return { sent: 0, failed: 0, removed: 0, throttled: 0 };
   const vapid = await getVapid();
   webpush.setVapidDetails(await getSubject(), vapid.publicKey, vapid.privateKey);
-  let sent = 0;
-  let failed = 0;
+  let sent = 0, failed = 0, throttled = 0, next = 0;
   const gone: number[] = [];
-  await Promise.all(
-    subs.map(async (s) => {
+  // A bounded worker pool replaces Promise.all over as many as 2,000 destinations.
+  async function worker() {
+    while (next < subs.length) {
+      const s = subs[next++];
+      if (!safePushEndpoint(s.endpoint)) { failed++; continue; }
+      const release = acquireOutbound("push");
+      if (!release) { failed++; throttled++; continue; }
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), { TTL: 3 * 86400 });
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), { TTL: 3 * 86400, timeout: 10000 });
         sent++;
       } catch (e: any) {
         failed++;
         const sc = e?.statusCode;
-        if (sc === 404 || sc === 410) gone.push(s.id); // subscription expired on the browser side
-      }
-    })
-  );
+        if (sc === 404 || sc === 410) gone.push(s.id);
+      } finally { release(); }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(8, subs.length) }, () => worker()));
   if (gone.length) await db.pushSubscription.deleteMany({ where: { id: { in: gone } } }).catch(() => {});
-  return { sent, failed, removed: gone.length };
+  return { sent, failed, removed: gone.length, throttled };
 }
 
 export async function sendPushToPhones(phones: string[], payload: PushPayload) {
   const clean = [...new Set(phones.filter(Boolean))];
-  if (!clean.length) return { sent: 0, failed: 0, removed: 0 };
+  if (!clean.length) return { sent: 0, failed: 0, removed: 0, throttled: 0 };
   await ensureExtraTables().catch(() => {});
   const subs = await db.pushSubscription.findMany({ where: { phone: { in: clean } } });
   return sendPushToSubs(subs, payload);

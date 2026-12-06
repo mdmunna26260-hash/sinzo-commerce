@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { acquireOutbound } from "./outbound-budget";
 import { db } from "./db";
 import { getSettings, envFallback } from "./settings";
 
@@ -66,6 +67,9 @@ export async function sendTikTokEvent(evt: TikTokEvent): Promise<{ ok: boolean; 
   };
   const testCode = s.integrations?.tiktokTestEventCode;
   if (testCode) payload.test_event_code = testCode;
+  // Bound outbound volume and in-flight requests across browser and checkout sends.
+  const release = acquireOutbound("tiktok");
+  if (!release) return { ok: false, configured: true, error: "Outbound tracking temporarily rate limited" };
   try {
     const res = await fetch("https://business-api.tiktok.com/open_api/v1.3/event/track/", {
       method: "POST",
@@ -81,5 +85,5 @@ export async function sendTikTokEvent(evt: TikTokEvent): Promise<{ ok: boolean; 
   } catch (e: any) {
     await db.trackingEvent.create({ data: { name: evt.event, eventId: evt.eventId, source: "tiktok", payload: JSON.stringify(evt.properties || {}), ok: false, error: String(e?.message || e) } }).catch(() => {});
     return { ok: false, configured: true, error: String(e?.message || e) };
-  }
+  } finally { release(); }
 }

@@ -1,4 +1,5 @@
 "use client";
+import { useCourierAccountPicker } from "@/components/admin/courier-account-picker";
 import { escapeHtml } from "@/lib/escape-html";
 import { orderWhatsAppMessage } from "@/lib/order-whatsapp";
 import { telLink, waLink } from "@/lib/phone";
@@ -34,6 +35,7 @@ type Props = {
 
 export default function OrdersClient({ initial, initialTab = "ALL", initialQueue = "", page, pages, total, counts, pageSize }: Props) {
   const router = useRouter();
+  const { chooseAccount, picker } = useCourierAccountPicker();
   const [q, setQ] = useState("");
   /* The tab is owned by the URL (the server filters on it), so this mirrors the prop rather
      than being editable — there is no local-only tab state left to drift out of sync. */
@@ -141,12 +143,13 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
 
   const bulk = async (action: string, value?: string) => {
     if (!sel.size || busy || rowLock.current) return;
-    if (action === "courier" && !confirm(`Send ${sel.size} order(s) to Steadfast?`)) return;
     if (action === "delete" && !confirm(`Delete ${sel.size} order(s)? Delivered/courier-active orders must be returned or cancelled first.`)) return;
     rowLock.current = true;
     setBusy(true);
     try {
-      const response = await afetch("/api/admin/orders/bulk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: Array.from(sel), action, value }) });
+      const account = action === "courier" ? await chooseAccount(`Send ${sel.size} selected order(s) using:`) : null;
+      if (action === "courier" && (!account || !confirm(`Send ${sel.size} order(s) to Steadfast ${account === "primary" ? "Account 1" : "Account 2"}?`))) return;
+      const response = await afetch("/api/admin/orders/bulk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: Array.from(sel), action, value, ...(account ? { account } : {}) }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         const failures = (result.results || []).filter((item: any) => !item.ok).map((item: any) => `#${item.id}: ${item.error}`).join("\n");
@@ -157,7 +160,7 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
       setSel(new Set());
       router.refresh();
     } catch {
-      alert("Network error. Please try again.");
+      alert(action === "courier" ? "Booking outcome may be uncertain. Check the selected Steadfast account by invoice before retrying." : "Network error. Please try again.");
     } finally {
       rowLock.current = false;
       setBusy(false);
@@ -166,16 +169,18 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
   const runCardAction = async (order: O, status?: string) => {
     if (busy || rowLock.current || status === order.status) return;
     if (!status && (order.courierConsignmentId || !["CONFIRMED", "PROCESSING", "PACKED"].includes(order.status))) return;
-    const prompt = status
-      ? `Change ${order.code} to ${status.replace(/_/g, " ")}? Delivery/return changes may update inventory.`
-      : `Send ${order.code} to Steadfast? This creates a courier consignment.`;
-    if (!confirm(prompt)) return;
     rowLock.current = true;
     setRowBusy(order.id); setActionNotice(null);
     try {
+      const account = status ? null : await chooseAccount(`Book ${order.code} using:`);
+      if (!status && !account) return;
+      const prompt = status
+        ? `Change ${order.code} to ${status.replace(/_/g, " ")}? Delivery/return changes may update inventory.`
+        : `Send ${order.code} to Steadfast ${account === "primary" ? "Account 1" : "Account 2"}? This creates a courier consignment.`;
+      if (!confirm(prompt)) return;
       const response = await afetch(`/api/admin/orders/${order.id}${status ? "" : "/courier"}`, {
         method: status ? "PUT" : "POST",
-        ...(status ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) } : {}),
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(status ? { status } : { account }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Could not save this order. Please retry.");
@@ -184,7 +189,7 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
       } else {
         if (!data.consignment?.consignment_id) throw new Error("Courier response is incomplete. Refresh the order before retrying.");
         setRowOverrides((current) => ({ ...current, [order.id]: {
-          ...current[order.id], courierName: "Steadfast", courierConsignmentId: String(data.consignment.consignment_id),
+          ...current[order.id], courierName: `Steadfast (${account === "primary" ? "Account 1" : "Account 2"})`, courierConsignmentId: String(data.consignment.consignment_id),
           courierStatus: data.consignment.delivery_status || "in_review", status: order.status === "ON_HOLD" ? "SHIPPED" : order.status,
         } }));
       }
@@ -198,6 +203,7 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
 
   return (
     <section className="orders-page" aria-label="Orders management">
+      {picker}
       <div className="admin-top orders-heading">
         <h1>Orders <span className="orders-count">{total}</span></h1>
         <div className="admin-actions">

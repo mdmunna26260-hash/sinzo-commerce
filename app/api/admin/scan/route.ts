@@ -13,21 +13,22 @@ export const dynamic = "force-dynamic";
 
 async function resolveOrder(raw: string) {
   const v = String(raw || "").trim();
-  if (!v) return null;
+  if (!v) return { order: null, ambiguous: false };
   const upper = v.toUpperCase();
+  // A full order code is the safe way to disambiguate duplicate courier IDs.
+  const exact = await db.order.findFirst({ where: { OR: [{ code: v }, { code: upper }] }, include: { items: true } });
+  if (exact) return { order: exact, ambiguous: false };
+  const cid = await db.order.findMany({ where: { OR: [{ courierConsignmentId: v }, { courierConsignmentId: upper }] }, include: { items: true }, take: 2 });
+  if (cid.length) return { order: cid.length === 1 ? cid[0] : null, ambiguous: cid.length > 1 };
   const matches: string[] = v.match(/\d{2,}/g) || [];
   const digits = matches.sort((a, b) => b.length - a.length)[0] || "";
-  const or: any[] = [{ code: v }, { code: upper }, { courierConsignmentId: v }, { courierConsignmentId: upper }];
-  if (/^\d+$/.test(v)) or.push({ id: Number(v) });
-  if (digits && digits !== v) or.push({ id: Number(digits) });
-  /* "1031" typed/scanned without the prefix still finds ORD-1031 (and "ord-1031" too).
-     endsWith keeps ORD-1031 from matching ORD-10310. */
+  const or: any[] = [];
+  if (/^\d+$/.test(v) && Number.isSafeInteger(Number(v))) or.push({ id: Number(v) });
+  if (digits && digits !== v && Number.isSafeInteger(Number(digits))) or.push({ id: Number(digits) });
   if (digits.length >= 3) or.push({ code: { endsWith: digits } });
-  return db.order.findFirst({
-    where: { OR: or },
-    include: { items: true },
-    orderBy: { id: "desc" },
-  });
+  if (!or.length) return { order: null, ambiguous: false };
+  const rows = await db.order.findMany({ where: { OR: or }, include: { items: true }, take: 2 });
+  return { order: rows.length === 1 ? rows[0] : null, ambiguous: rows.length > 1 };
 }
 
 export async function GET(req: Request) {
@@ -38,7 +39,8 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get("code") || "";
   if (code) {
-    const order = await resolveOrder(code);
+    const { order, ambiguous } = await resolveOrder(code);
+    if (ambiguous) return NextResponse.json({ error: "This code matches multiple orders. Scan the full order code instead." }, { status: 409 });
     if (!order) return NextResponse.json({ error: `"${code}" — ei code/tracking diye kono order pay nai.` }, { status: 404 });
     return NextResponse.json({ ok: true, order });
   }
@@ -66,7 +68,8 @@ export async function POST(req: Request) {
   const g = await requirePerm("orders", req);
   if ("res" in g) return g.res;
   const b = await req.json().catch(() => ({}));
-  const order = await resolveOrder(String(b.code || ""));
+  const { order, ambiguous } = await resolveOrder(String(b.code || ""));
+  if (ambiguous) return NextResponse.json({ error: "This code matches multiple orders. Scan the full order code instead." }, { status: 409 });
   if (!order) return NextResponse.json({ error: "Order not found for that code" }, { status: 404 });
   if (["CANCELLED", "RETURNED"].includes(order.status)) {
     return NextResponse.json({ error: `${order.code} is ${order.status} — do not pack this parcel.` }, { status: 400 });

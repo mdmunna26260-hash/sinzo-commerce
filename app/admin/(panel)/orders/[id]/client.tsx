@@ -1,4 +1,5 @@
 "use client";
+import { useCourierAccountPicker } from "@/components/admin/courier-account-picker";
 import { FmtDate } from "@/components/dates";
 import { afetch, withToken, copyText } from "@/lib/afetch";
 import { useEffect, useRef, useState } from "react";
@@ -171,6 +172,7 @@ function FraudCheck({ orderId, phone }: { orderId: number; phone: string }) {
 type Nav = { prev: { id: number; code: string; status: string } | null; next: { id: number; code: string; status: string } | null };
 export default function OrderDetailClient({ initial, nav }: { initial: Order; nav?: Nav }) {
   const router = useRouter();
+  const { chooseAccount, picker: courierPicker } = useCourierAccountPicker();
   const [o, setO] = useState(initial);
   const [busy, setBusy] = useState(false);
   const mutationLock = useRef(false);
@@ -352,11 +354,13 @@ export default function OrderDetailClient({ initial, nav }: { initial: Order; na
     setEditing(false);
   };
   const sendCourier = async () => {
-    if (!requireSaved() || !canSend || !confirm("Send this order to Steadfast courier? This creates a consignment.")) return;
-    const result = await mutate(`/api/admin/orders/${o.id}/courier`, { method: "POST" });
+    if (!requireSaved() || !canSend) return;
+    const account = await chooseAccount(`Book ${o.code} using:`);
+    if (!account || !confirm(`Send this order to Steadfast ${account === "primary" ? "Account 1" : "Account 2"}? This creates a consignment.`)) return;
+    const result = await mutate(`/api/admin/orders/${o.id}/courier`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account }) });
     if (!result) return;
     if (!result.consignment?.consignment_id) { setMsgError(true); setMsg("Incomplete courier response. Refresh the order before retrying."); return; }
-    setO((current: any) => ({ ...current, courierName: "Steadfast", courierConsignmentId: String(result.consignment.consignment_id), courierStatus: result.consignment.delivery_status || "in_review" }));
+    setO((current: any) => ({ ...current, courierName: `Steadfast (${account === "primary" ? "Account 1" : "Account 2"})`, courierConsignmentId: String(result.consignment.consignment_id), courierStatus: result.consignment.delivery_status || "in_review" }));
     setMsg("Order sent to Steadfast."); router.refresh();
   };
   const quickBlock = async (type: string, value: string) => {
@@ -379,6 +383,7 @@ export default function OrderDetailClient({ initial, nav }: { initial: Order; na
 
   return (
     <section className={"order-detail" + (keyboardOpen ? " is-keyboard-open" : "")} aria-label="Order details">
+      {courierPicker}
       <div className="admin-top order-detail-heading">
         <div>
           <h1>{o.code}</h1>

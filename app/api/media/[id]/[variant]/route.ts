@@ -33,6 +33,17 @@ async function buildAndStore(id: string, width: number, index: Record<string, { 
 
 export async function GET(_: Request, props: Ctx) {
   const params = await props.params;
+  // Only canonical image URLs are allowed. Otherwise arbitrary path suffixes bypass
+  // cache and each return the (larger) original image. Preserve legacy admin/receipt URLs.
+  const versioned = VARIANT_RE.exec(params.variant);
+  const legacy = /^w(\d+)$/.exec(params.variant);
+  const width = Number((versioned || legacy)?.[1] || 0);
+  const version = versioned ? Number(versioned[2]) : null;
+  const supportedWidth = isVariantWidth(width) || (!!legacy && (width === 80 || width === 160));
+  const canonical = supportedWidth && (versioned
+    ? version !== null && version > 0 && version <= QUALITY_VERSION && params.variant === `w${width}v${version}`
+    : !!legacy && params.variant === `w${width}`);
+  if (!canonical) return new Response(null, { status: 404, headers: { "Cache-Control": NOSTORE } });
   const m = await db.media.findUnique({
     where: { id: params.id },
     select: { variantsJson: true }, // never pull the big primary blob just to read the index
@@ -54,9 +65,8 @@ export async function GET(_: Request, props: Ctx) {
 
   /* Miss → build it once (allowed widths only), then it is cached forever like any other variant. */
   const vm = VARIANT_RE.exec(params.variant);
-  const width = vm ? Number(vm[1]) : 0;
   // only the current quality version is buildable — old-version URLs fall through to the original
-  if (width && Number(vm![2]) === QUALITY_VERSION && isVariantWidth(width)) {
+  if (vm && width && Number(vm[2]) === QUALITY_VERSION && isVariantWidth(width)) {
     try {
       const built = await buildAndStore(params.id, width, index);
       if (built) {

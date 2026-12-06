@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { acquireOutbound } from "./outbound-budget";
 import { db } from "./db";
 import { getSettings, envFallback } from "./settings";
 
@@ -71,6 +72,9 @@ export async function sendCapi(evt: CapiEvent): Promise<{ ok: boolean; configure
     }],
   };
   if (testCode) payload.test_event_code = testCode;
+  // Bound outbound volume and in-flight requests across browser and checkout sends.
+  const release = acquireOutbound("meta");
+  if (!release) return { ok: false, configured: true, error: "Outbound tracking temporarily rate limited" };
   try {
     const res = await fetch(`https://graph.facebook.com/v18.0/${pixelId}/events?access_token=${encodeURIComponent(token)}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(5000),
@@ -82,5 +86,5 @@ export async function sendCapi(evt: CapiEvent): Promise<{ ok: boolean; configure
   } catch (e: any) {
     await db.trackingEvent.create({ data: { name: evt.eventName, eventId: evt.eventId, source: "capi", payload: JSON.stringify(evt.customData || {}), ok: false, error: String(e?.message || e) } }).catch(() => {});
     return { ok: false, configured: true, error: String(e?.message || e) };
-  }
+  } finally { release(); }
 }
