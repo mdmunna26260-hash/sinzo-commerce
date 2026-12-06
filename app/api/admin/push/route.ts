@@ -41,7 +41,7 @@ export async function POST(req: Request) {
 
     if (!title) return NextResponse.json({ error: "Title din" }, { status: 400 });
     const r = await sendPushAll({ title, body, url: url || "/", tag: "broadcast-" + Date.now() });
-    return NextResponse.json({ ok: true, detail: `${r.sent} delivered · ${r.failed} failed · ${r.removed} expired removed` });
+    return NextResponse.json({ ok: true, detail: `${r.sent} sent · ${r.failed} failed (${r.throttled} rate-limited, not sent) · ${r.removed} expired removed` });
   } catch {
     return NextResponse.json({ error: "Server error" }, { status: 500 });
   }

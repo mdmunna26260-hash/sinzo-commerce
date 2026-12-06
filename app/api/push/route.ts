@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { ensureExtraTables } from "@/lib/db-ensure";
+import { safePushEndpoint } from "@/lib/push-endpoint";
 import { getVapid } from "@/lib/webpush";
 import { getCustomerSessionFromRequest } from "@/lib/customer-auth";
 import { normalizeBDPhone } from "@/lib/phone";
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
     const b = await req.json();
     const sub = b.subscription || {};
     const keys = sub.keys || {};
-    if (!sub.endpoint || !keys.p256dh || !keys.auth) {
+    if (!safePushEndpoint(sub.endpoint) || !keys.p256dh || !keys.auth) {
       return NextResponse.json({ error: "Invalid subscription" }, { status: 400 });
     }
     await ensureExtraTables();

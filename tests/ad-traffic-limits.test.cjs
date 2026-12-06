@@ -34,11 +34,11 @@ test('checkout autosave: per-IP cap covers several customers behind one NAT', ()
   assert.ok(ip.max >= 200, `autosave cap is ${ip.max}; one shopper emits 10-15 calls`);
 });
 
-test('analytics events: a throttled event is a conversion the ad platform never sees', () => {
+test('analytics events: reduced per-IP cap retains room for shared carrier networks', () => {
   const src = read('app/api/track/event/route.ts');
   const ip = limit(src, 'event:');
   assert.ok(ip, 'event limit missing');
-  assert.ok(ip.max >= 600, `event cap is ${ip.max} per IP per minute`);
+  assert.equal(ip.max, 300, `event cap is ${ip.max} per IP per minute`);
 });
 
 test('coupon apply: burst stays tight, hourly cap is NAT-sized', () => {

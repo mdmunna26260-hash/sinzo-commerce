@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { checkStatusByTracking, checkStatusByConsignment, mapSteadfastStatus, readLiveStatus, cachedLiveBody, rememberLiveBody } from "@/lib/steadfast";
+import { bookedCourierAccount } from "@/lib/courier-booking";
 import { parseOrderCode } from "@/lib/slug";
 import { rateLimit } from "@/lib/auth";
 import { getClientIp } from "@/lib/ua";
@@ -41,28 +42,24 @@ const ORDER_LABEL: Record<string, string> = {
 };
 const orderTone = (s: string) => (s === "DELIVERED" ? "ok" : s === "CANCELLED" || s === "RETURNED" ? "bad" : "info");
 
+class AmbiguousCourierCode extends Error {}
 async function findOrder(code: string) {
-  // 1) consignment id (indexed equality)
-  let order = await db.order.findFirst({ where: { courierConsignmentId: code }, select: FULL, orderBy: { id: "desc" } }).catch(() => null);
-  // 2) steadfast tracking_code stored inside courierTracking JSON
-  if (!order) {
-    order = await db.order.findFirst({
-      where: { courierTracking: { contains: code } },
-      select: FULL, orderBy: { id: "desc" },
-    }).catch(() => null).then((o) => {
-      if (!o) return null;
-      let tc = ""; try { tc = JSON.parse(o.courierTracking || "{}").tracking_code || ""; } catch {}
-      return tc && tc.toLowerCase() === code.toLowerCase() ? o : null;
-    });
-  }
-  return order;
+  // Do not display the wrong customer's order if two merchant accounts share a CID.
+  const byCid = await db.order.findMany({ where: { courierConsignmentId: code }, select: FULL, take: 2 });
+  if (byCid.length > 1) throw new AmbiguousCourierCode();
+  if (byCid.length === 1) return byCid[0];
+  const candidates = await db.order.findMany({ where: { courierTracking: { contains: code } }, select: FULL, take: 50 });
+  const exact = candidates.filter((o) => {
+    try { return String(JSON.parse(o.courierTracking || "{}").tracking_code || "").toLowerCase() === code.toLowerCase(); } catch { return false; }
+  });
+  if (exact.length > 1 || candidates.length === 50) throw new AmbiguousCourierCode();
+  return exact[0] || null;
 }
 
 export async function GET(req: Request) {
   const ip = getClientIp(req);
-  /* 15/min per IP is fine for one person but not for a carrier-NAT block during a campaign
-     (order tracking spikes right after an ad promises "track your order"). */
-  if (!rateLimit("track:" + ip, 60, 60 * 1000)) {
+  // Shared-IP cap; outbound calls also have a separate per-instance concurrency/rate budget.
+  if (!rateLimit("track:" + ip, 30, 60 * 1000)) {
     return NextResponse.json({ error: "Too many lookups. Please wait a minute." }, { status: 429 });
   }
   const u = new URL(req.url);
@@ -122,6 +119,7 @@ export async function GET(req: Request) {
       for (const [kind, call] of [["tracking", () => checkStatusByTracking(code)], [/^\d{6,}$/.test(code) ? "cid" : "", () => checkStatusByConsignment(code)]] as [string, () => Promise<any>][]) {
         if (!kind) continue;
         const r = await call();
+        if (r.throttled) return NextResponse.json({ error: "Courier tracking is busy. Please try again shortly." }, { status: 429 });
         // Read the courier's reply through the normalizer, not one hard-coded key: a status
         // nested under `data` or named `current_status` used to be treated as "no answer",
         // which silently degraded a live shipment to the stored status.
@@ -151,15 +149,16 @@ export async function GET(req: Request) {
 
     // on courier → live status (with the event trail, so "In Transit" says where and when)
     if (order.courierConsignmentId) {
-      const key = "cid:" + order.courierConsignmentId;
+      const account = await bookedCourierAccount(order.id, order.courierName);
+      const key = `cid:${account}:${order.id}:${order.courierConsignmentId}`;
       const cached = cachedLiveBody(key, force);
       if (cached) return NextResponse.json({ ...base, ...cached.body, cached: true, checkedAt: new Date(cached.at).toISOString() });
 
-      let r = await checkStatusByConsignment(order.courierConsignmentId);
+      let r = await checkStatusByConsignment(order.courierConsignmentId, account);
       let tc = ""; try { tc = JSON.parse(order.courierTracking || "{}").tracking_code || ""; } catch {}
       let live = readLiveStatus(r.data);
       if ((!r.ok || (!live?.raw && !live?.events.length)) && tc) {
-        r = await checkStatusByTracking(tc);
+        r = await checkStatusByTracking(tc, account);
         live = readLiveStatus(r.data);
       }
 
@@ -185,7 +184,8 @@ export async function GET(req: Request) {
 
     // not on courier yet → honest order status
     return NextResponse.json({ ...base, source: "order", status: ORDER_LABEL[order.status] || order.status, tone: orderTone(order.status) });
-  } catch {
+  } catch (error) {
+    if (error instanceof AmbiguousCourierCode) return NextResponse.json({ error: "This courier code matches multiple orders. Use your order code and phone number instead." }, { status: 409 });
     return NextResponse.json({ error: "Tracking is temporarily unavailable. Please try again." }, { status: 500 });
   }
 }

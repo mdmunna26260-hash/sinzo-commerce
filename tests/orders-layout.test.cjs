@@ -22,6 +22,7 @@ function screen(initialTab = 'ALL', options = {}) {
     '@/lib/escape-html': require('./load-ts.cjs').loader()('lib/escape-html.ts'),
     '@/lib/order-whatsapp': require('./load-ts.cjs').loader()('lib/order-whatsapp.ts'),
     '@/components/dates': { FmtDate: 'FmtDate' },
+    '@/components/admin/courier-account-picker': { useCourierAccountPicker: () => ({ chooseAccount: async () => options.account === null ? null : options.account || 'primary', picker: null }) },
     '@/lib/afetch': { withToken: url => url + (url.includes('?') ? '&' : '?') + 't=preview', copyText: async () => true, afetch: options.request || (async () => { throw new Error('Unexpected API call'); }) },
     '@/lib/phone': { telLink: phone => 'tel:' + phone, waLink: phone => 'https://wa.me/' + phone },
   };
@@ -220,6 +221,7 @@ test('an in-flight bulk courier request blocks a second booking action', async (
   ui.find(n => n.props['aria-label'] === 'Select ORD-1').props.onChange();
   const pending = ui.find(n => n.type === 'button' && n.props.children === 'Send to Steadfast').props.onClick();
   await ui.find(n => n.props.className === 'abtn order-confirm').props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(calls, 1);
   finish({ ok: true, json: async () => ({ sent: 1, failed: 0 }) });
   await pending;
@@ -303,4 +305,20 @@ test('mini note save shares the row mutation lock and prevents double submits', 
   const saving = button.props.onClick(); await button.props.onClick(); assert.equal(calls, 1);
   resolve({ ok: true, json: async () => ({ ok: true, order: { adminNote: 'Draft' } }) }); await saving;
   ui.find(n => n.props['aria-label'] === 'Edit internal note for ORD-1');
+});
+
+test('account 2 is sent for single and bulk bookings, cancellation makes no request', async () => {
+  const requests = [];
+  const ui = screen('ALL', {initialStatus:'CONFIRMED', account:'secondary', request: async (url, opts) => {
+    requests.push([url, JSON.parse(opts.body)]);
+    return {ok:true,json:async () => url.endsWith('/bulk') ? {sent:1,failed:0} : {ok:true,consignment:{consignment_id:123}}};
+  }});
+  await ui.find(n => n.props.className === 'abtn order-send').props.onClick();
+  assert.equal(requests[0][1].account,'secondary');
+  ui.find(n => n.props['aria-label'] === 'Select ORD-1').props.onChange();
+  await ui.find(n => n.type === 'button' && n.props.children === 'Send to Steadfast').props.onClick();
+  assert.equal(requests[1][1].account,'secondary');
+  const cancelled = screen('ALL',{initialStatus:'CONFIRMED',account:null,request:async () => {throw Error('must not call')}});
+  await cancelled.find(n => n.props.className === 'abtn order-send').props.onClick();
+  assert.equal(cancelled.find(n => n.props.className === 'abtn order-send').props.disabled,false);
 });

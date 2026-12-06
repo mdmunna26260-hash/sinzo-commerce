@@ -1,3 +1,5 @@
+import { acquireOutbound } from "./outbound-budget";
+import { CourierAccount } from "./courier-account";
 import { courierCollectAmount } from "./courier-order";
 import { getSettings, envFallback } from "./settings";
 
@@ -6,23 +8,23 @@ import { getSettings, envFallback } from "./settings";
    Base: https://portal.packzy.com/api/v1 (configurable in Settings > Courier). */
 type Cfg = { apiUrl: string; apiKey: string; secretKey: string; configured: boolean };
 
-export async function steadfastCfg(): Promise<Cfg> {
+export async function steadfastCfg(account: CourierAccount = "primary"): Promise<Cfg> {
   const s = envFallback(await getSettings());
   const c = s.courier || {};
-  const apiUrl = (c.apiUrl || "https://portal.packzy.com/api/v1").replace(/\/+$/, "");
-  const apiKey = c.apiKey || "";
-  const secretKey = c.secretKey || "";
-  return { apiUrl, apiKey, secretKey, configured: !!(apiKey && secretKey) };
+  const apiUrl = c.apiUrl || "https://portal.packzy.com/api/v1";
+  const apiKey = (account === "secondary" ? c.secondApiKey : c.apiKey) || "";
+  const secretKey = (account === "secondary" ? c.secondSecretKey : c.secretKey) || "";
+  return { apiUrl: apiUrl.replace(/\/+$/, ""), apiKey, secretKey, configured: !!(apiKey && secretKey) };
 }
 function authHeaders(cfg: { apiKey: string; secretKey: string }) {
   return { "Api-Key": cfg.apiKey, "Secret-Key": cfg.secretKey, "Content-Type": "application/json", Accept: "application/json" };
 }
 
-export async function createConsignment(order: any): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string; safeToRetry?: boolean }> {
+export async function createConsignment(order: any, account: CourierAccount = "primary"): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string; safeToRetry?: boolean }> {
   let codAmount: number;
   try { codAmount = courierCollectAmount(order); }
   catch (error) { return { ok: false, configured: true, safeToRetry: true, error: error instanceof Error ? error.message : "Review order before courier booking." }; }
-  const cfg = await steadfastCfg();
+  const cfg = await steadfastCfg(account);
   if (!cfg.configured) return { ok: false, configured: false, safeToRetry: true, error: "Not Configured: add Steadfast API Key & Secret in Admin > Settings > Courier" };
   const body = {
     invoice: order.code,
@@ -49,9 +51,11 @@ export async function createConsignment(order: any): Promise<{ ok: boolean; conf
   } catch (e: any) { return { ok: false, configured: true, error: String(e?.message || e) }; }
 }
 
-export async function checkStatusByTracking(trackingCode: string): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string }> {
-  const cfg = await steadfastCfg();
+export async function checkStatusByTracking(trackingCode: string, account: CourierAccount = "primary"): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string; throttled?: boolean }> {
+  const cfg = await steadfastCfg(account);
   if (!cfg.configured) return { ok: false, configured: false, error: "Not Configured" };
+  const release = acquireOutbound("steadfast-status");
+  if (!release) return { ok: false, configured: true, throttled: true, error: "Courier status temporarily rate limited" };
   try {
     const res = await fetch(`${cfg.apiUrl}/status_by_trackingcode/${encodeURIComponent(trackingCode)}`, {
       headers: authHeaders(cfg), signal: AbortSignal.timeout(20000), cache: "no-store",
@@ -60,11 +64,14 @@ export async function checkStatusByTracking(trackingCode: string): Promise<{ ok:
     if (!res.ok || json.status >= 400) return { ok: false, configured: true, error: json.message || `HTTP ${res.status}` };
     return { ok: true, configured: true, data: json }; // { status:200, delivery_status }
   } catch (e: any) { return { ok: false, configured: true, error: String(e?.message || e) }; }
+  finally { release(); }
 }
 
-export async function checkStatusByConsignment(consignmentId: string): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string }> {
-  const cfg = await steadfastCfg();
+export async function checkStatusByConsignment(consignmentId: string, account: CourierAccount = "primary"): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string; throttled?: boolean }> {
+  const cfg = await steadfastCfg(account);
   if (!cfg.configured) return { ok: false, configured: false, error: "Not Configured" };
+  const release = acquireOutbound("steadfast-status");
+  if (!release) return { ok: false, configured: true, throttled: true, error: "Courier status temporarily rate limited" };
   try {
     const res = await fetch(`${cfg.apiUrl}/status_by_cid/${encodeURIComponent(consignmentId)}`, {
       headers: authHeaders(cfg), signal: AbortSignal.timeout(20000), cache: "no-store",
@@ -73,10 +80,11 @@ export async function checkStatusByConsignment(consignmentId: string): Promise<{
     if (!res.ok || json.status >= 400) return { ok: false, configured: true, error: json.message || `HTTP ${res.status}` };
     return { ok: true, configured: true, data: json };
   } catch (e: any) { return { ok: false, configured: true, error: String(e?.message || e) }; }
+  finally { release(); }
 }
 
-export async function checkBalance(): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string }> {
-  const cfg = await steadfastCfg();
+export async function checkBalance(account: CourierAccount = "primary"): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string }> {
+  const cfg = await steadfastCfg(account);
   if (!cfg.configured) return { ok: false, configured: false, error: "Not Configured" };
   try {
     const res = await fetch(cfg.apiUrl + "/get_balance", { headers: authHeaders(cfg), signal: AbortSignal.timeout(20000), cache: "no-store" });
@@ -87,10 +95,10 @@ export async function checkBalance(): Promise<{ ok: boolean; configured: boolean
 }
 
 // Health check: real /get_balance call — 200 = credentials accepted.
-export async function testConnection(): Promise<{ ok: boolean; configured: boolean; detail: string; data?: any; error?: string }> {
-  const cfg = await steadfastCfg();
+export async function testConnection(account: CourierAccount = "primary"): Promise<{ ok: boolean; configured: boolean; detail: string; data?: any; error?: string }> {
+  const cfg = await steadfastCfg(account);
   if (!cfg.configured) return { ok: false, configured: false, detail: "API Key & Secret Key din" };
-  const r = await checkBalance();
+  const r = await checkBalance(account);
   if (r.ok) return { ok: true, configured: true, detail: `Connected ✓ (balance: ৳${r.data?.current_balance ?? "?"})`, data: r.data };
   return { ok: false, configured: true, detail: r.error || "API unreachable", data: r.data };
 }
