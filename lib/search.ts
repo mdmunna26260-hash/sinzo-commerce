@@ -14,6 +14,7 @@
  */
 
 import { expandTerms, isBrandTerm } from "./seo";
+import { searchTerms } from "./search-terms";
 
 /** True when the connected datasource supports `mode: "insensitive"`. */
 export function supportsInsensitive(): boolean {
@@ -28,12 +29,7 @@ export function ci(value: string): Record<string, unknown> {
 
 /** Split a user query into clean terms: trim, collapse spaces, drop noise. */
 export function terms(raw: string): string[] {
-  return String(raw || "")
-    .replace(/[^\p{L}\p{N}\s-]/gu, " ")   // quotes/brackets/etc. are not searchable
-    .split(/\s+/)
-    .map((t) => t.replace(/^-+|-+$/g, ""))
-    .filter((t) => t.length >= 2)
-    .slice(0, 6);                          // cap work per query
+  return searchTerms(raw);
 }
 
 export type SearchableField = "title" | "tags" | "sku" | "shortDesc" | "description" | "categoryName" | "orderCode";

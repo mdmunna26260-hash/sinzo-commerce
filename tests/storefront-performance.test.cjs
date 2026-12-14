@@ -78,19 +78,15 @@ test('media srcsets retain cache-busting queries and external images stay unchan
   assert.equal(images.imgSrc('https://images.example/photo.jpg', 300), 'https://images.example/photo.jpg');
 });
 
-test('homepage shelves render one product tree, retaining mobile paging and desktop grid', () => {
+test('homepage shelves render one bounded product tree in a mobile grid', () => {
   const page = fs.readFileSync(path.join(root, 'app/page.tsx'), 'utf8');
   const shelf = page.slice(page.indexOf('function ProductShelf('), page.indexOf('function CatTile('));
   assert.equal((shelf.match(/<ProductCard\b/g) || []).length, 1);
   assert.match(shelf, /className="grid grid-4 shelf-grid"/);
-  assert.match(shelf, /className="shelf-carousel" desktopGrid/);
+  assert.doesNotMatch(shelf, /<Carousel/);
   const css = fs.readFileSync(path.join(root, 'app/globals.css'), 'utf8');
-  assert.match(css, /\.shelf-carousel \.crs-page > \.grid \{ display: contents; \}/);
-  const carousel = fs.readFileSync(path.join(root, 'components/home/carousel.tsx'), 'utf8');
-  assert.match(carousel, /desktopGrid && window\.matchMedia\("\(min-width: 900px\)"\)\.matches/);
-  assert.match(carousel, /setPages\(1\)/);
+  assert.match(css, /\.home-main \.shelf-grid \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
 });
-
 test('admin CSS is owned by the admin layout, not the storefront root layout', () => {
   const css = fs.readFileSync(path.join(root, 'app/globals.css'), 'utf8');
   const adminCss = fs.readFileSync(path.join(root, 'app/admin/admin.css'), 'utf8');

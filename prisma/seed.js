@@ -35,7 +35,7 @@ const DEFAULT_SETTINGS = {
     estimateOutside: "2-4 days",
   },
   homepage: {
-    announcement: "FREE DELIVERY ON ORDERS OVER ৳5,000 · EASY 7-DAY RETURNS",
+    announcement: "FREE DELIVERY ON ORDERS OVER ৳5,000 · CHECK ON DELIVERY · EXCHANGE WITHIN 2 DAYS",
     heroTitle: "Wear the\nQuiet Luxury",
     heroSubtitle: "Premium essentials tailored for modern Bangladesh. Thoughtful fabrics, honest pricing, delivered to your door.",
     heroCta: "Shop New Arrivals",

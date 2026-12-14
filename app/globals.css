@@ -18,11 +18,7 @@
   --font-logo: 'Charm', 'Brush Script MT', cursive;
   --container: 1440px;
 
-  /* One glass recipe for the frosted surfaces that sit next to each other.
-     The mobile sticky header and the dropdown it opens are adjacent (the panel is
-     `top: 100%` of the header, with rounded bottom corners) and are meant to read as ONE
-     surface — so they must not drift apart in tint, blur radius or saturation. Both now
-     read these three, which is why they can only ever move together. */
+  /* Shared glass recipe for frosted storefront surfaces. */
   --glass-blur: 20px;
   --glass-sat: 1.8;
   --glass-bg: rgba(250, 249, 247, .66);
@@ -65,7 +61,7 @@ h1, h2, h3, .serif { font-family: var(--font-head); font-weight: 500; letter-spa
 .announce { background: #141414; color: #faf9f7; text-align: center; font-size: 9.5px; letter-spacing: .16em; padding: 5px 12px; text-transform: uppercase; }
 
 /* ---------- Header ---------- */
-.header { position: sticky; top: 0; z-index: 50; background: rgba(250,249,247,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.header { position: sticky; top: 0; z-index: 50; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; box-shadow: none; }
 .header-inner { display: flex; align-items: center; justify-content: space-between; height: 66px; gap: 20px; }
 .logo { font-family: var(--font-logo); font-size: 26px; letter-spacing: .28em; text-transform: uppercase; }
 .nav { display: flex; gap: 28px; }
@@ -76,46 +72,24 @@ h1, h2, h3, .serif { font-family: var(--font-head); font-weight: 500; letter-spa
 .icon-btn { position: relative; background: none; border: none; padding: 6px; color: var(--text); display: inline-flex; }
 .icon-btn:hover { color: var(--accent); }
 .burger { display: none; background: none; border: none; }
-/* Liquid-glass dropdown: semi-transparent frosted card that blurs the
-   page behind it (backdrop-filter) — no border, soft shadow, rounded
-   bottom corners. Sits below the sticky header (top:100%). */
-.mobile-nav {
-  display: none; flex-direction: column;
-  position: absolute; top: 100%; left: 0; right: 0;
-  padding: 6px 24px 20px;
-  /* same recipe as the header above it — see --glass-* in :root */
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  border-radius: 0 0 28px 28px;
-  box-shadow: 0 18px 44px rgba(20, 18, 12, 0.14);
-  pointer-events: none;
+/* Mobile navigation slides in from the left, independent of the sticky header. */
+.mobile-menu-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, .52); animation: mobileOverlayIn .22s ease; }
+.mobile-menu-drawer {
+  position: absolute; inset: 0 auto 0 0; width: min(84vw, 360px); overflow-y: auto;
+  overscroll-behavior: contain; padding: max(12px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  background: var(--bg); color: var(--text); box-shadow: 12px 0 38px rgba(0,0,0,.22);
+  animation: mobileDrawerIn .28s cubic-bezier(.32,.72,0,1);
 }
+.mobile-menu-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; border-bottom: 1px solid var(--line); }
+.mobile-menu-heading .logo { font-size: 21px; }
+.mobile-menu-close { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; background: transparent; color: inherit; }
+.mobile-menu-close:focus-visible, .mobile-nav a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.mobile-nav { display: flex; flex-direction: column; padding: 12px 0 0; }
 .mobile-nav a { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; padding: 12px 0; }
-.mobile-nav-divider { height: 1px; background: var(--border); margin: 8px 0; opacity: .7; }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .mobile-nav { background: #faf9f7; }
-}
-
-/* WebKit only: an ancestor with backdrop-filter disables a child's, so the header and the
-   panel it opens cannot BOTH be frosted there. Frosting one and leaving the other flat puts the
-   seam exactly where the two surfaces meet, so instead both step down to the same flat glass
-   while the menu is open — consistent, whichever pair of values the engine can render.
-   Chrome/Edge/Safari-with-the-fix keep the full identical 20px frost on both.
-   `-webkit-named-image` is a Safari-only feature test; if it ever stops matching, WebKit falls
-   back to today's behaviour and nothing else changes. */
-@supports (background: -webkit-named-image(i)) {
-  @media (max-width: 900px) {
-    .header:has(.mobile-nav.open),
-    .mobile-nav.open {
-      -webkit-backdrop-filter: none !important;
-      backdrop-filter: none !important;
-      background: rgba(250, 249, 247, .97) !important;
-    }
-    :root[data-theme="dark"] .header:has(.mobile-nav.open),
-    :root[data-theme="dark"] .mobile-nav.open { background: #131210 !important; }
-  }
-}
+.mobile-nav-divider { height: 1px; background: var(--line); margin: 8px 0; }
+@keyframes mobileDrawerIn { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes mobileOverlayIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mobile-menu-overlay, .mobile-menu-drawer { animation: none; } }
 
 .search-hint { padding: 12px 14px; font-size: 12px; color: var(--muted); }
 
@@ -406,16 +380,16 @@ button.image-progress-segment:focus-visible::after {
 .qty span { width: 44px; display: flex; align-items: center; justify-content: center; font-size: 14px; }
 .stock-note { font-size: 12.5px; color: var(--ok); }
 .stock-note.low { color: var(--danger); }
-/* Trust row: three bordered cards that answer the three questions a COD shopper has before
-   tapping Buy. The old version listed the same facts as muted fine print, which read as a
-   footnote and was skipped; the cards are scannable at a glance. */
-.pdp-trust { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 22px; }
-/* Rounded on purpose: the theme's --radius is 2px, which reads as a hard square here. Cards
-   take at least 10px so the row stays soft, but still follow a larger admin radius. */
-.pdp-trust-card { border: 1px solid var(--line); border-radius: max(var(--radius), 10px); padding: 13px 6px 12px; text-align: center; display: grid; gap: 3px; background: var(--card, #fff); }
-.pdp-trust-card b { font-size: 12.5px; font-weight: 600; letter-spacing: .01em; color: var(--text); }
-.pdp-trust-card span { font-size: 11.5px; color: var(--muted); }
-@media (max-width: 380px) { .pdp-trust-card b { font-size: 12px; } .pdp-trust-card span { font-size: 10.5px; } }
+/* A single understated delivery panel beneath the purchase actions. */
+.pdp-delivery { width: 100%; margin-top: 22px; padding: 18px 20px 4px; background: #171717; border: 1px solid #303030; border-radius: 10px; color: #f4f1eb; }
+.pdp-delivery h2 { font-family: var(--font-body); font-size: 12px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; margin: 0 0 7px; }
+.pdp-delivery-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.pdp-delivery-row + .pdp-delivery-row { border-top: 1px solid rgba(255,255,255,.1); }
+.pdp-delivery-icon { flex: 0 0 18px; color: #c4aa83; }
+.pdp-delivery-copy { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; }
+.pdp-delivery-copy > span:first-child { font-weight: 600; }
+.pdp-delivery-copy > span:last-child { color: #c3bfb8; }
+.pdp-delivery-copy strong { font-weight: 600; color: #f4f1eb; }
 .sizechart-link { background: none; border: 1px solid var(--text); border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text); padding: 8px 18px; margin-left: 6px; cursor: pointer; transition: background .2s ease, color .2s ease; }
 .sizechart-link:hover { background: var(--text); color: var(--bg); }
 .modal-bg { position: fixed; inset: 0; background: rgba(20,20,20,.5); z-index: 90; display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -430,20 +404,33 @@ button.image-progress-segment:focus-visible::after {
 /* reviews */
 /* No border-top and a small top gap: the accordion block above already ends on a rule, so a
    second line 40px later read as a blank band between the two sections. */
-.reviews { padding: 26px 0 70px; }
+.reviews { padding: 22px 0 24px; }
+.reviews .section-head { margin-bottom: 12px; }
+.reviews .section-head h2 { line-height: 1.2; }
+.reviews-empty { color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 .review { border-bottom: 1px solid var(--line); padding: 20px 0; }
 .review .stars { color: var(--accent); letter-spacing: 3px; font-size: 13px; }
 .review .who { font-size: 12px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; }
 .review p { font-size: 14.5px; margin-top: 8px; }
 .verified { font-size: 10.5px; background: #e7f2ec; color: var(--ok); padding: 2px 8px; border-radius: 99px; letter-spacing: .06em; margin-left: 8px; }
-.review-form { display: grid; gap: 12px; max-width: 520px; margin-top: 26px; }
+.review-compose { max-width: 520px; margin-top: 14px; }
+.review-compose-toggle { display: inline-flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 44px; padding: 0 17px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); font-size: 12px; font-weight: 600; letter-spacing: .02em; cursor: pointer; list-style: none; }
+.review-compose-toggle::-webkit-details-marker { display: none; }
+.review-compose-toggle:hover { border-color: var(--text); }
+.review-compose-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.review-compose-icon { position: relative; display: block; width: 12px; height: 12px; flex: none; }
+.review-compose-icon::before, .review-compose-icon::after { content: ""; position: absolute; background: currentColor; top: 5px; left: 1px; width: 10px; height: 1px; }
+.review-compose-icon::after { transform: rotate(90deg); }
+.review-compose[open] .review-compose-icon::after { display: none; }
+.review-form { display: grid; gap: 12px; max-width: 520px; margin-top: 18px; }
+.review-confirmation { margin-top: 18px; }
 /* Reviews on phones: instead of a long vertical stack, the cards go on a swipe rail that bleeds to
    both screen edges (so the next card is visibly cut off — the affordance) with x-snap. The gutter is
    24px above 640px and 16px below, hence the second override. */
 .reviews-hint { display: none; }
 @media (max-width: 899px) {
   .reviews-hint { display: flex; align-items: center; gap: 6px; font-size: 11.5px; letter-spacing: .14em;
-    text-transform: uppercase; color: var(--muted); margin: -6px 0 12px; }
+    text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
   .reviews-track { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory;
     overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none;
     margin-inline: -24px; padding: 4px 24px 14px; }
@@ -648,17 +635,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .kpis { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 900px) {
-  /* The menu-open behaviour used to live here as a blanket
-     `.header:has(.mobile-nav.open) { backdrop-filter: none !important }`. It fired in EVERY
-     browser, so opening the menu silently removed the header's frost while the panel below
-     kept its 20px — the seam you could see where they meet. Both surfaces now share the
-     `--glass-*` recipe, and the WebKit-only fallback sits next to `.mobile-nav` below.
-  */
   .nav { display: none; }
-
   .burger { display: inline-flex; }
-  .mobile-nav.open { display: flex; pointer-events: auto; animation: mnavIn .3s cubic-bezier(.32,.72,0,1); }
-@keyframes mnavIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
   .pdp { grid-template-columns: 1fr; gap: 30px; padding-top: 20px; }
   .pdp-gallery { position: static; }
   .cart-layout, .checkout-layout { grid-template-columns: 1fr; }
@@ -1326,42 +1304,10 @@ a, button, [role="button"], label, summary, input, select, textarea,
   }
 }
 
-/* ---------- 1. MOBILE STICKY HEADER ---------- */
+/* Keep the mobile logo and icons in the active theme colour. The transparent
+   header stays in normal layout, without covering the hero at the top of a page. */
 @media (max-width: 899px) {
-  .header {
-    /* Same glass recipe as the dropdown it opens (was blur(12px) saturate(1.4) over
-       rgba(250,249,247,.68) while the panel below ran blur(20px) saturate(1.9) over
-       rgba(255,255,255,.62) — three differences on two surfaces that touch). */
-    background: var(--glass-bg);
-    /* the frost itself lives on .header::before (block below) — see note there */
-    border-bottom: 1px solid rgba(255, 255, 255, 0.5);
-    box-shadow: 0 1px 12px rgba(0, 0, 0, 0.04);
-  }
-  /* logo & icons stay sharp and dark */
-  .header .logo,
-  .header .icon-btn { color: var(--text); opacity: 1; }
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  @media (max-width: 899px) {
-    .header { background: rgba(250, 249, 247, 0.97); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  }
-}
-
-/* Header frost on a ::before layer, NOT on .header itself (<=900px, where the ☰ menu exists).
-   An element with backdrop-filter becomes a "backdrop root": any descendant's backdrop-filter
-   can then only see what's inside that ancestor. .mobile-nav lives inside .header but hangs
-   below it (top:100%), so with the frost on .header the menu's 20px blur had nothing to blur —
-   the page showed through almost sharp, only the tint was working. Moving the header's blur to a
-   pseudo-element behind its content keeps the header looking identical while letting the menu
-   panel blur the real page. The header's own background tint is untouched (theme overrides
-   keep working); blurring over a flat tint looks the same as tint-over-blur. */
-@media (max-width: 900px) {
-  .header { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .header::before {
-    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  }
+  .header .logo, .header .icon-btn { color: var(--text); opacity: 1; }
 }
 
 /* ---------- 3. PRODUCT IMAGE CONTROLS — small glass circles ---------- */
@@ -1495,8 +1441,21 @@ html, body { overflow-x: clip; }
 /* (scrollbar styling for the page itself lives in §Global polish below — deliberately NOT hidden here.) */
 
 /* ---------- Header: hide on scroll down, reveal on scroll up ---------- */
-.header { transition: transform 220ms ease; }
+/* Transparent at the top; a theme-aware frost keeps navigation legible on scroll. */
+.header { transition: transform 220ms ease, background-color 220ms ease, box-shadow 220ms ease; }
+.header.scrolled {
+  background: rgba(250, 249, 247, .92);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 1px 0 rgba(20, 20, 20, .09);
+}
+:root[data-theme="dark"] .header.scrolled { background: rgba(19, 18, 16, .92); box-shadow: 0 1px 0 rgba(255, 255, 255, .1); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .header.scrolled { background: #faf9f7; }
+  :root[data-theme="dark"] .header.scrolled { background: #131210; }
+}
 .header.hid { transform: translateY(-110%); }
+@media (prefers-reduced-motion: reduce) { .header { transition: none; } }
 
 /* ================================================================
    FLOATING TAB BAR — light glass, icon-only, compact (Instagram style)
@@ -1951,8 +1910,6 @@ input::placeholder, textarea::placeholder { color: #b0aaa1; }
   .hero .btn:hover::after { left: 130%; }
   .pcard { transition: opacity .6s ease, transform .6s ease, box-shadow .3s ease; transition-delay: calc(var(--rd, 0) * 70ms), calc(var(--rd, 0) * 70ms), 0s; }
   .pcard:hover { box-shadow: 0 14px 34px rgba(20,20,20,.09); }
-  .header { transition: box-shadow .25s ease; }
-  .header.scrolled { box-shadow: 0 1px 0 var(--line), 0 10px 26px rgba(20,20,20,.06); }
 }
 
 /* --- 5. Mobile tab bar: press feedback + gold active indicator REMOVED on 2026-09-10 (user request: instant tap, no active line) --- */
@@ -2008,8 +1965,7 @@ h1, h2, h3 { text-wrap: balance; }
   --muted-soft: #9a9285;
   --line: #2c2923;
   --card: #1b1917;
-  /* same one recipe for the header + the panel it opens, dark tint (was .86 on the
-     header against .72 saturate(1.6) on the panel — the same seam, in dark mode) */
+  /* Shared dark frost for the remaining glass surfaces. */
   --glass-bg: rgba(21, 20, 17, .72);
   /* --accent intentionally NOT overridden: the brand accent set in admin
      Settings → Theme & Appearance applies to BOTH themes. */
@@ -2019,21 +1975,11 @@ h1, h2, h3 { text-wrap: balance; }
 }
 :root[data-theme="dark"] body { background: #131210; }
 
-/* ---- glass (header / tabbar / floating pills) ---- */
+/* ---- glass (tabbar / floating pills) ---- */
 :root[data-theme="dark"] .glass {
   background: rgba(24, 22, 19, 0.66);
   border-color: rgba(255, 255, 255, 0.09);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-:root[data-theme="dark"] .header {
-  background: rgba(19, 18, 16, 0.86) !important;
-  border-bottom-color: rgba(255, 255, 255, 0.07);
-  box-shadow: 0 1px 12px rgba(0, 0, 0, 0.25);
-}
-/* Dark + mobile: the header must match the dropdown it opens, which uses --glass-bg.
-   Kept to <=899px so the desktop dark header keeps its more opaque .86. */
-@media (max-width: 899px) {
-  :root[data-theme="dark"] .header { background: var(--glass-bg) !important; }
 }
 :root[data-theme="dark"] .tabbar {
   background: rgba(19, 18, 16, 0.92) !important;
@@ -2284,22 +2230,6 @@ html.theme-transition *::after {
 :root[data-theme="dark"] .login-card .logo { color: #f5f2ec; }
 :root[data-theme="dark"] .login-sub { color: #c6c0b4; }
 :root[data-theme="dark"] .login-card .abtn.primary { background: #f5f2ec; color: #131210; border-color: #f5f2ec; }
-
-/* Mobile menu — dark liquid glass (mirrors the light frosted card).
-   Tint + blur + saturation all come from the shared --glass-* tokens now, exactly like the
-   header directly above it. */
-:root[data-theme="dark"] .mobile-nav {
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root[data-theme="dark"] .mobile-nav { background: #1b1917; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mobile-nav.open { animation: none; }
-}
 
 /* Account page — disabled login-id field was hardcoded light */
 :root[data-theme="dark"] .acct-disabled { background: #171512; color: #c6c0b4; }
@@ -3761,7 +3691,20 @@ html.theme-transition *::after {
 .checkout-summary .sum-row { padding: 5px 0; font-size: 13px; }
 .checkout-summary .sum-row.total { margin-top: 7px; padding-top: 11px; font-size: 16px; }
 .checkout-summary .checkout-discount { color: var(--ok); }
-.checkout-summary .coupon-row { gap: 7px; margin: 14px 0 10px; }
+.checkout-coupon-toggle {
+  min-height: 44px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.checkout-coupon-toggle span { padding-left: 3px; }
+.checkout-coupon-toggle:hover { color: var(--text); }
+.checkout-coupon-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 3px; }
+.checkout-summary .coupon-row { gap: 7px; margin: 2px 0 10px; }
 .checkout-summary .coupon-row input {
   min-width: 0;
   padding: 10px 12px;
@@ -4203,3 +4146,197 @@ html.theme-transition *::after {
 .related-strip { flex-wrap: nowrap; }
 .related-strip .recent-card { min-width: 0; }
 .related-strip:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+/* Cart stays accessible from any page; full cart remains a separate route. */
+.cart-drawer-overlay { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.52); animation: mobileOverlayIn .22s ease; }
+.cart-drawer { position: absolute; inset: 0 0 0 auto; width: min(92vw, 430px); display: flex; flex-direction: column; background: var(--bg); color: var(--text); box-shadow: -12px 0 38px rgba(0,0,0,.22); animation: cartDrawerIn .28s cubic-bezier(.32,.72,0,1); }
+@keyframes cartDrawerIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+.cart-drawer-heading { display: flex; align-items: center; justify-content: space-between; padding: max(12px, env(safe-area-inset-top)) 22px 12px; border-bottom: 1px solid var(--line); }
+.cart-drawer-heading h2 { font-size: 22px; }
+.cart-drawer-heading h2 span { font-family: var(--font-body); font-size: 13px; color: var(--muted); }
+.cart-drawer-close { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; background: transparent; color: inherit; border: 0; }
+.cart-drawer-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 22px; }
+.cart-drawer-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 220px; text-align: center; }
+.cart-drawer-item { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.cart-drawer-image { display: block; width: 72px; height: 90px; border-radius: 8px; overflow: hidden; background: var(--line); }
+.cart-drawer-image img { width: 100%; height: 100%; object-fit: cover; }
+.cart-drawer-item-title { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.cart-drawer-meta, .cart-drawer-footer p { color: var(--muted); font-size: 12px; }
+.cart-drawer-price { font-size: 13px; margin-top: 5px; }
+.cart-drawer-actions { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+.cart-drawer-actions .qty button { min-width: 36px; min-height: 36px; }
+.cart-drawer-remove { border: 0; background: transparent; color: var(--muted); font-size: 12px; min-height: 44px; text-decoration: underline; }
+.cart-drawer-footer { padding: 17px 22px calc(18px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.cart-drawer-subtotal { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
+.cart-drawer-footer p { margin: 5px 0 14px; }
+.cart-drawer-footer .btn { width: 100%; }
+.cart-drawer-view { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 12px; text-decoration: underline; }
+.cart-drawer a:focus-visible, .cart-drawer button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .cart-drawer-overlay, .cart-drawer { animation: none; } }
+
+/* Shop controls: quiet, editorial details with large touch targets. */
+.shop-wrap .cat-pills {
+  justify-content: safe center;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px 12px;
+  margin: 10px 0 8px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+.shop-wrap .cat-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 9px 17px;
+  border-radius: 9999px;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+  scroll-snap-align: start;
+  transition: border-color .2s ease, background-color .2s ease, color .2s ease;
+}
+.shop-wrap .cat-pill-count { color: var(--muted); font-size: 10px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.shop-wrap .cat-pill.active { background: var(--text); border-color: var(--text); color: var(--bg); }
+.shop-wrap .cat-pill.active .cat-pill-count { color: inherit; opacity: .72; }
+.shop-wrap .cat-pill:focus-visible, .shop-wrap .st-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (hover: hover) { .shop-wrap .cat-pill:not(.active):hover, .shop-wrap .st-btn:hover { border-color: var(--text); } }
+.shop-wrap .shop-toolbar { padding: 12px 0; margin-bottom: 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); flex-wrap: nowrap; }
+.shop-wrap .st-left { flex: 1 1 auto; min-width: 0; gap: 14px; }
+.shop-wrap .st-count { white-space: nowrap; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+.shop-wrap .st-btn, .shop-wrap .sort-select {
+  min-height: 44px; border: 1px solid var(--line); border-radius: 6px; color: var(--text);
+  background-color: transparent; font-size: 11px; font-weight: 550; letter-spacing: .08em;
+}
+.shop-wrap .st-btn { gap: 8px; padding: 0 14px; text-transform: uppercase; }
+.shop-wrap .st-filter-count { display: inline-flex; align-items: center; justify-content: center; min-width: 19px; height: 19px; padding: 0 5px; background: var(--text); color: var(--bg); border-radius: 50%; font-size: 10px; letter-spacing: 0; }
+.shop-wrap .st-right { width: auto; flex: 0 0 auto; padding: 0; }
+.shop-wrap .sort-select { width: auto; max-width: 150px; padding-left: 14px; padding-right: 31px; }
+.shop-wrap .fdrawer-bg:not(.open) { visibility: hidden; transition: opacity .25s ease, visibility 0s linear .25s; }
+.shop-wrap .fdrawer-head b { font-size: 22px; letter-spacing: 0; font-weight: 500; }
+.shop-wrap .fdrawer-head button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.shop-wrap .fdrawer-body .flt-h { margin: 22px 0 10px; font-size: 10px; letter-spacing: .15em; }
+.shop-wrap .fdrawer-body label { min-height: 44px; border-bottom: 1px solid var(--line); }
+.shop-wrap .fdrawer-body input[type=number] { background: var(--bg); color: var(--text); }
+@media (max-width: 420px) {
+  .shop-wrap .st-left { gap: 8px; }
+  .shop-wrap .st-count { font-size: 9px; letter-spacing: .08em; }
+  .shop-wrap .st-btn { padding: 0 10px; }
+}
+
+/* Homepage discovery: shorter mobile hero, quick category links and real 2-up shelves. */
+.home-category-shortcuts { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; padding-top: 14px; padding-bottom: 6px; }
+.home-category-shortcuts::-webkit-scrollbar { display: none; }
+.home-category-shortcuts a { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 17px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); background: var(--card); font-size: 11px; font-weight: 600; letter-spacing: .05em; }
+.home-category-shortcuts a:first-child { background: var(--text); border-color: var(--text); color: var(--bg); }
+.home-category-shortcuts a:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.home-main .section { padding-top: 28px; padding-bottom: 34px; }
+.home-main .section-head2 { margin-bottom: 18px; }
+.home-main .shelf-grid { display: grid; }
+.home-main .merch-context { margin: 0 0 16px; }
+@media (max-width: 899px) {
+  .home-main .shelf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+  .home-main .section-head2 h2 { font-size: clamp(24px, 6vw, 32px); }
+}
+@media (max-width: 700px) {
+  .hero-carousel .hero-media, .hero-carousel .hero-media picture { height: clamp(320px, 46svh, 390px); min-height: 320px; }
+  .hero-carousel .hero-content { padding-bottom: 22px; }
+  .hero-carousel .hero-content h1 { font-size: clamp(26px, 8vw, 36px); margin: 8px 0 10px; }
+  .hero-carousel .hero-content p { font-size: 13px; line-height: 1.4; margin-bottom: 12px; }
+  .home-main .section { padding-top: 20px; padding-bottom: 28px; }
+  .home-main .section-head2 { margin-bottom: 14px; }
+}
+
+/* Editorial storefront details, inspired by the mobile reference while retaining
+   real images, merchant content and the responsive desktop layout. */
+.home-main .shelf-grid .pcard-img { border-radius: 12px; border: 1px solid var(--line); }
+.home-main .shelf-grid .pcard-info { padding: 10px 2px 0; }
+.home-main .shelf-grid .pcard-badges { top: 8px; left: 8px; }
+.home-main .shelf-grid .badge { border-radius: 5px; }
+.home-main .home-category-shortcuts { gap: 8px; }
+.home-main .hero-actions .btn { border-radius: 10px; }
+@media (max-width: 700px) {
+  .home-main .hero-carousel .hero-media, .home-main .hero-carousel .hero-media picture { height: clamp(365px, 51svh, 420px); min-height: 365px; }
+  .home-main .hero-actions { display: grid; width: min(230px, 100%); gap: 8px; }
+  .home-main .hero-actions .btn { width: 100%; }
+}
+
+/* Search drawer: catalogue-backed suggestions, without placeholder inventory. */
+.store-search-overlay { background: rgba(0, 0, 0, .55); -webkit-backdrop-filter: blur(3px); }
+.search-panel.store-search { width: min(100%, 680px); margin: 0 auto; padding: 0; max-height: min(82dvh, 760px); background: var(--bg) !important; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 16px 16px; box-shadow: 0 18px 50px rgba(0,0,0,.22); }
+:root[data-theme="dark"] .search-panel.store-search { background: #171512 !important; }
+.store-search-form { display: flex; align-items: center; gap: 10px; padding: max(12px, env(safe-area-inset-top)) 16px 12px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.store-search-form > svg { flex: none; }
+.store-search-form input { min-width: 0; flex: 1; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; font-size: 16px; }
+.store-search-form input:focus { outline: 2px solid var(--text); outline-offset: 1px; }
+.store-search-clear { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
+.store-search-close { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--card); color: var(--text); }
+.store-search-body { padding: 18px 16px 22px; }
+.store-search-heading { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 12px; color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+.store-search-heading span + span { text-transform: none; letter-spacing: 0; font-size: 11px; }
+.store-search-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.store-search-tags button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); font-size: 12px; }
+.store-search-results { display: grid; gap: 8px; }
+.store-search-results a { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.store-search-results img, .store-search-placeholder { flex: none; width: 44px; height: 52px; border-radius: 6px; object-fit: cover; background: var(--line); }
+.store-search-title { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; }
+.store-search-results strong { flex: none; font-size: 12px; }
+.store-search-all { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.store-search a:focus-visible, .store-search button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .store-search-overlay, .search-panel.store-search { animation: none; } }
+
+/* Catalog reference: horizontally browsable categories, balanced controls and
+   a compact bottom sheet. All cards and filters remain backed by real data. */
+.shop-category-rail { position: relative; }
+.shop-category-rail::after { content: ""; pointer-events: none; position: absolute; right: 0; top: 0; bottom: 8px; width: 28px; background: linear-gradient(to left, var(--bg), transparent); }
+.shop-wrap .cat-pills { justify-content: safe center; padding-right: 28px; }
+.shop-wrap .st-count-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.shop-wrap .st-clear { color: var(--accent); font-size: 11px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.shop-wrap .st-btn, .shop-wrap .sort-select { border-radius: 10px; background-color: var(--card); }
+.shop-wrap .shop-grid .pcard-img { border: 1px solid var(--line); border-radius: 12px; }
+.shop-wrap .shop-grid .pcard-badges { top: 8px; left: 8px; }
+.shop-wrap .shop-grid .badge { border-radius: 5px; }
+.shop-wrap .shop-grid .pcard-info { padding: 10px 2px 0; }
+.shop-wrap .shop-grid .pcard .price { padding-right: 46px; }
+.shop-wrap .shop-grid .qadd { width: 44px; height: 44px; right: 0; bottom: -2px; background: transparent; }
+.shop-wrap .shop-grid .qadd svg { position: relative; }
+.filter-keyword { display: flex; align-items: stretch; gap: 8px; }
+.filter-keyword input { min-width: 0; flex: 1; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--text); font-size: 16px; }
+.filter-keyword button, .price-row button { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--text); font-size: 12px; }
+.filters .price-row input { min-width: 0; }
+@media (max-width: 899px) {
+  .shop-wrap .shop-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 0; margin-bottom: 8px; }
+  .shop-wrap .st-left { display: contents; }
+  .shop-wrap .st-count-line { grid-column: 1 / -1; }
+  .shop-wrap .st-btn { width: 100%; justify-content: center; }
+  .shop-wrap .st-right { width: 100%; margin: 0; padding: 0; }
+  .shop-wrap .sort-select { width: 100%; max-width: none; }
+  .shop-wrap .fdrawer { position: absolute; inset: auto 0 0; width: 100%; height: auto; max-height: min(85dvh, 720px); border-radius: 22px 22px 0 0; border: 1px solid var(--line); transform: translateY(100%); }
+  .shop-wrap .fdrawer.open { transform: translateY(0); }
+  .shop-wrap .fdrawer-head { flex: none; padding-top: 20px; }
+  .shop-wrap .fdrawer-body { min-height: 0; overscroll-behavior: contain; }
+  .shop-wrap .fdrawer-foot { flex: none; }
+}
+@media (prefers-reduced-motion: reduce) { .shop-wrap .fdrawer, .shop-wrap .fdrawer-bg { transition: none; } }
+
+/* Mobile header spacing; retain the original wordmark and theme icon styling. */
+@media (max-width: 900px) {
+  .header .header-inner { height: 58px; gap: 0; }
+  .header .burger { flex: 0 0 40px; width: 40px; height: 40px; margin: 0; padding: 0; align-items: center; justify-content: center; }
+  .header .logo { flex: 0 1 auto; min-width: 0; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .header .header-actions { flex: 0 0 auto; margin-left: auto; gap: 2px; }
+  .header .header-actions .icon-btn { flex: 0 0 40px; width: 40px; height: 40px; min-width: 40px; min-height: 40px; padding: 0; align-items: center; justify-content: center; }
+  .header .header-actions .icon-btn:not(.theme-toggle) svg { width: 20px; height: 20px; }
+  .header .cart-badge { top: 1px; right: 0; min-width: 16px; height: 16px; background: var(--text); color: var(--bg); font-size: 10px; }
+  .header .icon-btn:focus-visible, .header .logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+}
+@media (max-width: 350px) {
+  .header .logo { margin-left: 4px; }
+  .header .header-actions { gap: 0; }
+}

@@ -336,13 +336,13 @@ export default async function PDP(props: { params: Promise<{ slug: string }>; se
               </div>
             );
           })()}
-          {p.reviews.length === 0 && <p style={{ color: "var(--muted)" }}>No reviews yet — be the first to review this product.</p>}
+          {p.reviews.length === 0 && <p className="reviews-empty">No reviews yet — be the first to review this product.</p>}
           {p.reviews.length > 1 && (
             <div className="reviews-hint">Swipe for all {p.reviews.length} reviews <span aria-hidden="true">→</span></div>
           )}
           {/* one track wrapper so phones can swipe the reviews sideways; desktop keeps the plain
               vertical stack (the wrapper is inert there — no .reviews .review descendant selectors exist) */}
-          <div className="reviews-track">
+          {p.reviews.length > 0 && <div className="reviews-track">
           {p.reviews.map((r) => (
             <div className="review" key={r.id}>
               <span className="stars">{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)}</span>
@@ -363,7 +363,7 @@ export default async function PDP(props: { params: Promise<{ slug: string }>; se
               })()}
             </div>
           ))}
-          </div>
+          </div>}
           <ProductPageReviewForm productId={p.id} />
         </section>
 

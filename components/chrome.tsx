@@ -1,10 +1,14 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useCart, trackEvent } from "./store";
+import { useOpenCartDrawer } from "./cart-drawer";
+import { openCartOnClick } from "./cart-drawer-link";
 import { ThemeIconToggle } from "./theme-toggle";
+import StoreSearch from "./store-search";
 import { telLink, waLink } from "@/lib/phone";
+import { normalizeAnnouncementCopy } from "@/lib/announcement-copy";
 
 export type HeaderCfg = { storeName: string; announcement?: string; categories: { name: string; slug: string }[] };
 
@@ -12,13 +16,14 @@ export function Announcement({ text, className = "" }: { text?: string; classNam
   if (!text) return null;
   // 4 copies are needed for the CSS marquee loop, but a screen reader reads all four
   // (and Google indexes them 4×). The track is decorative; one accessible copy is enough.
-  const item = <span className="announce-item">{text}<i className="announce-dot" aria-hidden>◆</i></span>;
+  const displayText = normalizeAnnouncementCopy(text);
+  const item = <span className="announce-item">{displayText}<i className="announce-dot" aria-hidden>◆</i></span>;
   return (
-    <div className={"announce" + (className ? " " + className : "")} role="marquee" aria-hidden="true">
-      <div className="announce-track">
+    <div className={"announce" + (className ? " " + className : "")}>
+      <div className="announce-track" aria-hidden="true">
         {item}{item}{item}{item}
       </div>
-      <span className="sr-only">{text}</span>
+      <span className="sr-only">{displayText}</span>
     </div>
   );
 }
@@ -68,11 +73,13 @@ function AdminDashLink() {
 
 export function Header({ storeName, categories }: { storeName: string; categories: { name: string; slug: string }[] }) {
   const { count, ready } = useCart();
+  const openCart = useOpenCartDrawer();
   const path = usePathname();
   /* hide header on scroll down, show on scroll up (product page + all pages) */
   const [hid, setHid] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const scrolledRef = useRef(false);
   const lastY = useRef(0);
-  const headerRef = useRef<HTMLElement>(null);
   /* cart badge pop when count increases (waits for cart hydration, no pop on page loads) */
   const [pop, setPop] = useState(false);
   const prevCount = useRef<number | null>(null);
@@ -89,95 +96,75 @@ export function Header({ storeName, categories }: { storeName: string; categorie
   }, [count, ready]);
   useEffect(() => {
     lastY.current = window.scrollY;
-    /* rAF-throttled, exactly like components/bottom-nav.tsx. Without this the handler ran on
-       EVERY scroll event — a 120Hz phone fires ~120/s, and each one past the 8px gate called
-       setHid(), i.e. a React render mid-scroll. One frame = one decision. */
-    let ticking = false;
+    const syncBackground = (y: number) => {
+      const next = y > 24;
+      if (next !== scrolledRef.current) {
+        scrolledRef.current = next;
+        setScrolled(next);
+      }
+    };
+    // A restored scroll position can already be past the threshold on mount.
+    syncBackground(lastY.current);
+    let frame: number | null = null;
     const onScroll = () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
         const y = window.scrollY;
-        headerRef.current?.classList.toggle("scrolled", y > 24);
+        syncBackground(y);
         if (Math.abs(y - lastY.current) >= 8) { // ignore tiny scrolls
           setHid(y > lastY.current && y > 120);
           lastY.current = y;
         }
-        ticking = false;
+        frame = null;
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
   }, []);
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const [sugg, setSugg] = useState<any[] | null>(null);
-  const [fetching, setFetching] = useState(false);
-  const timer = useRef<any>(null);
 
-  useEffect(() => { setOpen(false); setSugg(null); }, [path]);
+  useEffect(() => { setOpen(false); setSearchOpen(false); }, [path]);
 
-  /* Auto-close the mobile menu: on scroll, click/tap outside (burger+menu),
-     Escape, or resize to desktop width. */
+  /* Keep keyboard focus and scrolling inside the open drawer. */
   const burgerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLElement>(null);
+  const closeMenuRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
-    let raf: number | undefined;
-    const close = () => setOpen(false);
-    const onScroll = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => { raf = undefined; close(); });
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeMenuRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); setOpen(false); return; }
+      if (e.key !== "Tab") return;
+      const focusable = menuRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+      if (!focusable?.length) return;
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !menuRef.current?.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !menuRef.current?.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
     };
-    const onDown = (e: Event) => {
-      const t = e.target as Node;
-      if (menuRef.current?.contains(t) || burgerRef.current?.contains(t)) return;
-      close();
-    };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    const onResize = () => { if (window.innerWidth >= 900) close(); };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("touchstart", onDown, { passive: true });
+    const onResize = () => { if (window.innerWidth > 900) setOpen(false); };
     document.addEventListener("keydown", onKey);
     window.addEventListener("resize", onResize);
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("touchstart", onDown);
+      document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onResize);
-      if (raf) cancelAnimationFrame(raf);
+      burgerRef.current?.focus();
     };
   }, [open]);
 
-  const onQ = (v: string) => {
-    setQ(v);
-    clearTimeout(timer.current);
-    if (!v.trim()) { setSugg(null); return; }
-    setFetching(true);
-    timer.current = setTimeout(async () => {
-      try {
-        const r = await fetch("/api/search?q=" + encodeURIComponent(v));
-        const j = await r.json();
-        setSugg(j.products || []);
-      } catch {}
-      setFetching(false);
-    }, 220);
-  };
-  const submitQ = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (q.trim()) { setSugg(null); router.push("/products?q=" + encodeURIComponent(q.trim())); }
-  };
 
   return (
     <>
-      <header ref={headerRef} className={"header" + (hid ? " hid" : "")}>
+      <header className={"header" + (scrolled ? " scrolled" : "") + (hid ? " hid" : "")}>
         <div className="container header-inner">
-          <button ref={burgerRef} className="burger icon-btn" aria-label="Menu" onClick={() => setOpen(!open)}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          <button ref={burgerRef} type="button" className="burger icon-btn" aria-label="Open menu" aria-expanded={open} aria-controls="store-mobile-menu" onClick={() => { setHid(false); setOpen(true); }}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h12"/></svg>
           </button>
           <Link prefetch href="/" className="logo">{storeName}</Link>
           <nav className="nav">
@@ -190,65 +177,41 @@ export function Header({ storeName, categories }: { storeName: string; categorie
           <div className="header-actions">
             <AdminDashLink />
             <ThemeIconToggle />
-            <button className="icon-btn" aria-label="Search" onClick={() => { setSearchOpen(true); setSugg(null); }}>
+            <button className="icon-btn" aria-label="Search" onClick={() => setSearchOpen(true)}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
             </button>
             <Link prefetch href="/account" className="icon-btn" aria-label="Account" title="My Account">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             </Link>
-            <Link prefetch href="/cart" className="icon-btn" aria-label="Cart">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-              {count > 0 && <span className={"cart-badge" + (pop ? " pop" : "")}>{count > 99 ? "99+" : count}</span>}
+            <Link prefetch href="/cart" className="icon-btn" aria-label={count ? `Cart, ${count} ${count === 1 ? "item" : "items"}` : "Cart"} onClick={(e) => openCartOnClick(e, openCart)}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>
+              {count > 0 && <span aria-hidden="true" className={"cart-badge" + (pop ? " pop" : "")}>{count > 99 ? "99+" : count}</span>}
             </Link>
           </div>
         </div>
-        <nav ref={menuRef} className={"mobile-nav" + (open ? " open" : "")}>
-          <Link href="/products" onClick={() => setOpen(false)}>Shop All</Link>
-          {categories.slice(0, 6).map((c) => <Link prefetch key={c.slug} href={"/products?category=" + c.slug} onClick={() => setOpen(false)}>{c.name}</Link>)}
-          <div className="mobile-nav-divider" />
-          <Link href="/track" onClick={() => setOpen(false)}>Track Order</Link>
-          <Link href="/account" onClick={() => setOpen(false)}>My Account</Link>
-          <Link href="/cart" onClick={() => setOpen(false)}>Cart{count > 0 ? ` (${count})` : ""}</Link>
-        </nav>
       </header>
-
-      {searchOpen && (
-        <div className="search-overlay" onClick={() => setSearchOpen(false)}>
-          <div className="search-panel" onClick={(e) => e.stopPropagation()}>
-            <div className="container">
-              <form className="search-form" onSubmit={submitQ}>
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" style={{ flex: "none", color: "var(--muted)" }}><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-                <input autoFocus placeholder="Search products…" value={q} onChange={(e) => onQ(e.target.value)} aria-label="Search products" autoCapitalize="none" spellCheck={false} />
-                <button type="button" className="icon-btn" aria-label="Close search" onClick={() => setSearchOpen(false)}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M18 6 6 18M6 6l12 12"/></svg>
-                </button>
-              </form>
-              {sugg === null && q.trim().length < 2 && <div className="search-hint" style={{ padding: "16px 2px 0" }}>Popular right now ↓ — likhte shuru korun</div>}
-              {fetching && <div className="search-hint" style={{ display: "flex", alignItems: "center", gap: 8, padding: "14px 2px 0" }}><span className="spinner" aria-hidden="true" /> Searching…</div>}
-              {sugg !== null && (
-                <>
-                  <div className="eyebrow" style={{ margin: "18px 0 8px" }}>{q.trim().length >= 2 ? (sugg.length ? "Products" : "") : "Popular right now"}</div>
-                  {q.trim().length >= 2 && sugg.length === 0 && <div className="search-hint" style={{ padding: "6px 2px" }}>“{q}”-er jonno kichu pay nai — banan bhul thakte pare</div>}
-                  <div className="search-results">
-                    {sugg.slice(0, 6).map((p) => (
-                      <Link key={p.id} href={"/products/" + p.slug} onClick={() => { setSearchOpen(false); if (q.trim().length >= 2) trackEvent("Search", { search_string: q }); }}>
-                        {p.image && <img src={p.image} alt="" />}
-                        <div style={{ flex: 1 }}><div className="st">{p.title}</div></div>
-                        {p.price != null && <div className="sp">৳{Number(p.price).toLocaleString("en-IN")}</div>}
-                      </Link>
-                    ))}
-                  </div>
-                  {q.trim().length >= 2 && sugg.length > 0 && (
-                    <Link className="btn btn-outline search-all" href={"/products?q=" + encodeURIComponent(q.trim())} onClick={() => { setSearchOpen(false); trackEvent("Search", { search_string: q }); }}>
-                      View all results →
-                    </Link>
-                  )}
-                </>
-              )}
+      {open && (
+        <div className="mobile-menu-overlay" onClick={() => setOpen(false)}>
+          <aside id="store-mobile-menu" ref={menuRef} className="mobile-menu-drawer" role="dialog" aria-modal="true" aria-label="Store menu" onClick={(e) => e.stopPropagation()}>
+            <div className="mobile-menu-heading">
+              <span className="logo">{storeName}</span>
+              <button ref={closeMenuRef} type="button" className="mobile-menu-close" aria-label="Close menu" onClick={() => setOpen(false)}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+              </button>
             </div>
-          </div>
+            <nav className="mobile-nav" aria-label="Mobile navigation">
+              <Link href="/products" onClick={() => setOpen(false)}>Shop All</Link>
+              {categories.slice(0, 6).map((c) => <Link prefetch key={c.slug} href={"/products?category=" + c.slug} onClick={() => setOpen(false)}>{c.name}</Link>)}
+              <div className="mobile-nav-divider" />
+              <Link href="/track" onClick={() => setOpen(false)}>Track Order</Link>
+              <Link href="/account" onClick={() => setOpen(false)}>My Account</Link>
+              <Link href="/cart" onClick={() => setOpen(false)}>Cart{count > 0 ? ` (${count})` : ""}</Link>
+            </nav>
+          </aside>
         </div>
       )}
+
+      {searchOpen && <StoreSearch categories={categories} onClose={() => setSearchOpen(false)} />}
     </>
   );
 }

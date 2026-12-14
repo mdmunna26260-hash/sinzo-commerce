@@ -37,3 +37,24 @@ export function pickLimitedProducts<T extends HomeMerchProduct>(products: T[], l
   // item is explicitly marked limited), the homepage omits this shelf.
   return genuinelyLimited.slice(0, Math.max(0, limit));
 }
+
+/** Prefer products not already shown in an earlier enabled shelf. On a small
+ * catalogue, fill up to four cards with repeats instead of leaving a shelf empty. */
+export function selectHomeShelves<T extends HomeMerchProduct>(
+  sections: { id: string; enabled: boolean }[],
+  candidates: Record<string, T[]>,
+  limit = 6,
+): Record<string, T[]> {
+  const seen = new Set<number>();
+  const selected: Record<string, T[]> = {};
+  for (const { id, enabled } of sections) {
+    if (!enabled || !candidates[id] || selected[id]) continue;
+    const eligible = candidates[id].filter((item) => item.preorder || item.stock > 0);
+    const unique = eligible.filter((item, index) => eligible.findIndex((other) => other.id === item.id) === index);
+    const fresh = unique.filter((item) => !seen.has(item.id)).slice(0, limit);
+    const repeatBudget = Math.max(0, Math.min(4, limit, unique.length) - fresh.length);
+    selected[id] = [...fresh, ...unique.filter((item) => seen.has(item.id)).slice(0, repeatBudget)];
+    selected[id].forEach((item) => seen.add(item.id));
+  }
+  return selected;
+}

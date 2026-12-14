@@ -12,8 +12,6 @@ export default function ReviewForm({ productId }: { productId: number }) {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  if (done) return <div className="noti ok" style={{ maxWidth: 520 }}>Thank you! Your review is pending moderation and will appear shortly.</div>;
-
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -26,8 +24,10 @@ export default function ReviewForm({ productId }: { productId: number }) {
   };
 
   return (
+    <details className="review-compose">
+      <summary className="review-compose-toggle">Write a review <span aria-hidden="true" className="review-compose-icon" /></summary>
+      {done ? <div className="noti ok review-confirmation" role="status">Thank you! Your review is pending moderation and will appear shortly.</div> : (
     <form className="review-form" onSubmit={submit}>
-      <h3 style={{ fontSize: 18 }}>Write a review</h3>
       <div className="stars-pick" role="radiogroup" aria-label="Rating">
         {[1, 2, 3, 4, 5].map((n) => (
           <span key={n} className={n <= rating ? "on" : ""} onClick={() => setRating(n)}>{n <= rating ? "★" : "☆"}</span>
@@ -68,5 +68,7 @@ export default function ReviewForm({ productId }: { productId: number }) {
       </div>
       <button className="btn" style={{ justifySelf: "start" }} disabled={busy} type="submit">{busy ? "Submitting…" : "Submit Review"}</button>
     </form>
+      )}
+    </details>
   );
 }

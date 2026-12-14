@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { db } from "@/lib/db";
 import { getSettings, envFallback } from "@/lib/settings";
 import { assessRisk } from "@/lib/risk";
-import { sendCapi } from "@/lib/capi";
+import { sendOrderPurchase } from "@/lib/meta-purchase";
 import { sendTikTokEvent } from "@/lib/tiktok";
 import { detectSource, getClientIp } from "@/lib/ua";
 import { rateLimit } from "@/lib/auth";
@@ -170,45 +170,19 @@ export async function POST(req: Request) {
     const code = order.code;
     const appliedCode = result.appliedCode;
     const total = order.total;
+    // Meta and TikTok remain independent and run in parallel. Reused checkout
+    // requests retry Meta only, without sending a second TikTok Purchase.
+    const metaPromise = sendOrderPurchase(order.id, { ip, userAgent: req.headers.get("user-agent") || undefined, url: req.headers.get("referer") || undefined, existingOnly: result.reused })
+      .catch(() => { console.error("[checkout] Meta Purchase dispatch unavailable"); });
+    const tiktokPromise = result.reused ? Promise.resolve() : sendTikTokEvent({
+      event: "Purchase", eventId: purchaseEventId || `srv_purchase_${order.id}`,
+      eventSourceUrl: req.headers.get("referer") || undefined,
+      userData: { phone: cleanPhone, email: email || undefined, externalId: cleanPhone, clientIp: ip, userAgent: req.headers.get("user-agent") || undefined },
+      properties: { currency: "BDT", value: total, content_type: "product", order_id: code,
+        contents: orderItems.map((i) => ({ content_id: String(i.productId), content_type: "product", price: i.price, quantity: i.qty })) },
+    }).catch(() => {});
+    await Promise.all([metaPromise, tiktokPromise]);
     if (result.reused) return NextResponse.json({ ok: true, code, total, risk: order.riskLevel, reused: true });
-
-    // --- server-side Purchase via Meta CAPI (dedup with browser pixel by event_id) ---
-    // Wait for bounded server-side attempts before responding: fire-and-forget can be
-    // terminated by the runtime. The legacy single flag is NOT a durable per-platform outbox.
-    if (!order.capiPurchaseSentAt) {
-      const metaPromise = sendCapi({
-        eventName: "Purchase",
-        eventId: purchaseEventId || `srv_purchase_${order.id}`, // SAME id the thank-you pixel uses
-        eventSourceUrl: req.headers.get("referer") || undefined,
-        userData: {
-          phone: cleanPhone, email: email || undefined, name: String(name || ""),
-          clientIp: ip, userAgent: req.headers.get("user-agent") || undefined, externalId: cleanPhone,
-          fbp: attribution.fbp || undefined, fbc: attribution.fbc || undefined, // from checkout-page cookies
-        },
-        customData: {
-          currency: "BDT", value: total, order_id: code, content_type: "product",
-          num_items: orderItems.reduce((a, i) => a + i.qty, 0),
-          content_ids: orderItems.map((i) => String(i.productId)),
-          contents: orderItems.map((i) => ({ id: String(i.productId), quantity: i.qty, item_price: i.price })),
-        },
-      });
-      /* TikTok Events API — same event_id as the thank-you page's ttq.track('Purchase'),
-         so the browser and server copies of the sale collapse into one conversion. */
-      const tiktokPromise = sendTikTokEvent({
-        event: "Purchase",
-        eventId: purchaseEventId || `srv_purchase_${order.id}`,
-        eventSourceUrl: req.headers.get("referer") || undefined,
-        userData: { phone: cleanPhone, email: email || undefined, externalId: cleanPhone, clientIp: ip, userAgent: req.headers.get("user-agent") || undefined },
-        properties: {
-          currency: "BDT", value: total, content_type: "product", order_id: code,
-          contents: orderItems.map((i) => ({ content_id: String(i.productId), content_type: "product", price: i.price, quantity: i.qty })),
-        },
-      });
-      const results = await Promise.allSettled([metaPromise, tiktokPromise]);
-      if (results.every((r) => r.status === "fulfilled" && (r.value.ok || !r.value.configured))) {
-        await db.order.update({ where: { id: order.id }, data: { capiPurchaseSentAt: new Date() } }).catch(() => {});
-      }
-    }
 
     // customer order-confirmation email (if email given + SMTP configured)
     if (email) {

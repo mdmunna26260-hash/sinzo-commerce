@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import Filters, { SortSelect } from "@/components/filters";
 import { Spinner } from "@/components/loading-ui";
 
@@ -56,18 +57,22 @@ export default function ShopLayout({ count, cats, sizes, children }: {
   useEffect(() => { setUpdating(false); }, [path]);
 
   const activeCount = ["category", "min", "max", "size", "color", "avail", "onsale"].filter((k) => sp.get(k)).length;
+  const hasFilters = activeCount > 0 || !!sp.get("q") || !!sp.get("sort");
 
   return (
     <>
       <div className="shop-toolbar">
         <div className="st-left">
-          <span className="st-count">
-            {updating && <Spinner size={13} className="st-spin" />}
-            {count} Products
-          </span>
-          <button className="st-btn" onClick={() => setOpen(true)} aria-label="Open filters">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
-            Filter{activeCount > 0 ? ` (${activeCount})` : ""}
+          <div className="st-count-line">
+            <span className="st-count">
+              {updating && <Spinner size={13} className="st-spin" />}
+              {count} {count === 1 ? "Product" : "Products"}
+            </span>
+            {hasFilters && <Link className="st-clear" href="/products" scroll={false}>Clear filters</Link>}
+          </div>
+          <button type="button" className="st-btn" onClick={() => setOpen(true)} aria-label={activeCount ? `Open filters, ${activeCount} active` : "Open filters"} aria-expanded={open} aria-controls="shop-filter-drawer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg>
+            <span>Filter</span>{activeCount > 0 && <span className="st-filter-count">{activeCount}</span>}
           </button>
         </div>
         <div className="st-right">

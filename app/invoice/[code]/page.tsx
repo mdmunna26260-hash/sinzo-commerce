@@ -33,7 +33,7 @@ export default async function CustomerInvoice(
   if (!order) notFound();
   const s = await getSettings();
   const store = s.store || {};
-  const deliveryDays = order.area === "INSIDE_DHAKA" ? "1–3 days" : "2–4 days";
+  const deliveryDays = order.area === "INSIDE_DHAKA" ? "1 day" : "2 days";
 
   return (
     <div className="inv-root" style={{ maxWidth: 720, margin: "0 auto", padding: "40px 24px", fontFamily: "Arial, sans-serif", color: "#111" }}>
@@ -119,13 +119,11 @@ export default async function CustomerInvoice(
         <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0" }}><span>Vat / Tax</span><span>৳0</span></div>
         <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0" }}><span>Delivery Charge</span><span>{money(order.deliveryFee)}</span></div>
         <div className="inv-grand" style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderTop: "2px solid #111", fontWeight: 700, fontSize: 16 }}><span>Grand Total</span><span>{money(order.total)}</span></div>
-        <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", color: "#555" }}><span>Paid Amount</span><span>৳0</span></div>
-        {order.paymentMethod === "COD" && <div className="inv-due" style={{ display: "flex", justifyContent: "space-between", padding: "4px 0", color: "#b3392f", fontWeight: 700 }}><span>Due Amount (COD)</span><span>{money(order.total)}</span></div>}
       </div>
 
       <div className="inv-foot" style={{ marginTop: 34, fontSize: 12, color: "#555", textAlign: "center", borderTop: "1px solid #ddd", paddingTop: 16 }}>
         Thank you for shopping with {store.name || "SINZO"}! · {store.phone}<br />
-        Returns accepted within 7 days · Support: {store.email}
+        Check and return before the delivery agent leaves · Exchange within 2 days, undamaged with original tags · Support: {store.email}
       </div>
       <script dangerouslySetInnerHTML={{ __html: `document.getElementById("printbtn")?.addEventListener("click", () => window.print());` }} />
     </div>

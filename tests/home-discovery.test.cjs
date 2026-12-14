@@ -42,7 +42,7 @@ test('new homepage sections are inserted in their intended positions without rea
   const ids = mergeHomeSections(old).map((section) => section.id);
   // quicklinks was removed from the homepage — it must NOT be re-inserted into saved configs
   assert.ok(!ids.includes('quicklinks'));
-  assert.ok(ids.indexOf('discounts') > ids.indexOf('categories'));
+  assert.ok(ids.includes('discounts'));
   assert.ok(ids.indexOf('limited') > ids.indexOf('bestsellers'));
   assert.ok(ids.indexOf('recently') > ids.indexOf('limited'));
   assert.deepEqual(ids.filter((id) => old.some((section) => section.id === id)), old.map((section) => section.id));
@@ -52,4 +52,20 @@ test('homepage hero gives mobile shoppers six seconds to read each slide', () =>
   const fs = require('node:fs');
   const page = fs.readFileSync('app/page.tsx', 'utf8');
   assert.match(page, /<HeroCarousel\b[^>]*intervalMs=\{6000\}/);
+});
+
+
+test('default homepage prioritizes product shelves while preserving saved merchant order', () => {
+  assert.deepEqual(mergeHomeSections([]).slice(0, 5).map((x) => x.id), ['hero', 'featured', 'bestsellers', 'discounts', 'testimonials']);
+  const custom = [{ id: 'bestsellers', enabled: false }, { id: 'hero', enabled: true }, { id: 'featured', enabled: true }];
+  const result = mergeHomeSections(custom);
+  assert.deepEqual(result.filter((x) => custom.some((y) => y.id === x.id)), custom);
+});
+
+test('category shortcuts use real categories and honour visibility', () => {
+  const page = require('node:fs').readFileSync('app/page.tsx', 'utf8');
+  assert.match(page, /section\.id === "categories" && section\.enabled/);
+  assert.match(page, /className="home-category-shortcuts container"/);
+  assert.match(page, /encodeURIComponent\(cat\.slug\)/);
+  assert.match(page, /!sectionCfg\.some\(\(section\) => section\.id === "hero" && section\.enabled\) && categoryShortcuts/);
 });

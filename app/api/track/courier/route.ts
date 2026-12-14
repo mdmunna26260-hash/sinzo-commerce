@@ -5,6 +5,7 @@ import { bookedCourierAccount } from "@/lib/courier-booking";
 import { parseOrderCode } from "@/lib/slug";
 import { rateLimit } from "@/lib/auth";
 import { getClientIp } from "@/lib/ua";
+import { consumeClientTraffic } from "@/lib/client-rate-bucket";
 import { normalizeBDPhone } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +59,8 @@ async function findOrder(code: string) {
 
 export async function GET(req: Request) {
   const ip = getClientIp(req);
+  const shared = consumeClientTraffic(ip);
+  if (!shared.allowed) return NextResponse.json({ error: "Too many requests. Please try again shortly." }, { status: 429, headers: { "Retry-After": String(shared.retryAfter) } });
   // Shared-IP cap; outbound calls also have a separate per-instance concurrency/rate budget.
   if (!rateLimit("track:" + ip, 30, 60 * 1000)) {
     return NextResponse.json({ error: "Too many lookups. Please wait a minute." }, { status: 429 });

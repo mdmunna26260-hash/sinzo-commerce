@@ -57,7 +57,9 @@ export default async function ProductsPage(props: { searchParams: Promise<SP> })
   const activeCat = resolvedCat ? cats.find((c) => c.slug === resolvedCat) : undefined;
   const qpill = (slug?: string) => {
     const params = new URLSearchParams();
-    if (sp.q) params.set("q", sp.q);
+    for (const key of ["q", "min", "max", "size", "color", "avail", "sort", "onsale"] as const) {
+      if (sp[key]) params.set(key, sp[key]!);
+    }
     if (slug) params.set("category", slug);
     return "/products" + (params.toString() ? "?" + params.toString() : "");
   };
@@ -90,11 +92,17 @@ export default async function ProductsPage(props: { searchParams: Promise<SP> })
         ) : null}
 
         {/* quick category pills — always visible, never re-loads */}
-        <div className="cat-pills">
-          <Link className={"cat-pill" + (!sp.category ? " active" : "")} href={qpill(undefined)}>All{activeTotal ? ` (${activeTotal})` : ""}</Link>
+        <div className="shop-category-rail">
+        <nav className="cat-pills" aria-label="Product categories">
+          <Link className={"cat-pill" + (!sp.category ? " active" : "")} href={qpill(undefined)} aria-current={!sp.category ? "page" : undefined}>
+            <span>All</span>{activeTotal > 0 && <span className="cat-pill-count">{activeTotal}</span>}
+          </Link>
           {cats.map((c) => (
-            <Link key={c.slug} className={"cat-pill" + (resolvedCat === c.slug ? " active" : "")} href={qpill(c.slug)}>{clean(c.name)} ({countMap.get(c.id) || 0})</Link>
+            <Link key={c.slug} className={"cat-pill" + (resolvedCat === c.slug ? " active" : "")} href={qpill(c.slug)} aria-current={resolvedCat === c.slug ? "page" : undefined}>
+              <span>{clean(c.name)}</span><span className="cat-pill-count">{countMap.get(c.id) || 0}</span>
+            </Link>
           ))}
+        </nav>
         </div>
 
         {/* Only the RESULTS area enters a loading state when filters/search/sort

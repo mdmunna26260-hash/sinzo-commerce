@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { productSearchWhere, terms } from "@/lib/search";
 import { rateLimit } from "@/lib/auth";
 import { getClientIp } from "@/lib/ua";
+import { consumeClientTraffic } from "@/lib/client-rate-bucket";
 import { variantKey } from "@/lib/variant-key";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ const pick = (p: any) => ({ id: p.id, title: p.title, slug: p.slug, image: small
 const SELECT = { id: true, title: true, slug: true, price: true, images: { select: { url: true }, orderBy: { position: "asc" }, take: 1 } } as const;
 
 export async function GET(req: Request) {
+  const shared = consumeClientTraffic(getClientIp(req));
+  if (!shared.allowed) return NextResponse.json({ products: [], popular: false, noResults: true, total: 0, error: "Too many requests, please try again shortly." }, { status: 429, headers: { "Retry-After": String(shared.retryAfter) } });
   // Reduced from 240/min: search still needs room for carrier-grade NAT traffic.
   if (!rateLimit("search:" + getClientIp(req), 160, 60 * 1000)) {
     return NextResponse.json({ products: [], popular: false, noResults: true, total: 0, error: "Too many searches, slow down a little." }, { status: 429 });

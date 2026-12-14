@@ -310,6 +310,14 @@ model Review {
   createdAt DateTime @default(now())
 }
 
+// Per-order lease prevents concurrent Meta Purchase sends. Independent from TikTok.
+model MetaPurchaseDelivery {
+  orderId Int @id
+  claimToken String?
+  claimedAt DateTime?
+  sentAt DateTime?
+}
+
 model TrackingEvent {
   id        Int      @id @default(autoincrement())
   name      String

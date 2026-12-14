@@ -1,3 +1,4 @@
+import CartDrawerProvider from "@/components/cart-drawer";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import RevealInit from "@/components/reveal";
@@ -269,6 +270,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }catch(e){}
 })();` }} />
         <CartProvider>
+        <CartDrawerProvider>
         {/* Reading-progress bar for the whole storefront. `animation-timeline: scroll(root)` in
             globals.css drives it — no JS scroll listener, and browsers without the feature never
             show it (display:none until @supports matches). The admin panel has its own layout and
@@ -276,6 +278,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <div className="scroll-progress" aria-hidden />
         {children}
         <ScrollToTop />
+        </CartDrawerProvider>
         </CartProvider>
         <PushRegister />
         <PushNudge />
