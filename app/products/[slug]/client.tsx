@@ -1,5 +1,6 @@
 "use client";
 import PdpWaitlist from "@/components/pdp-waitlist";
+import EstimatedDelivery from "@/components/estimated-delivery";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -576,14 +577,7 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
             </button>
           </div>
 
-          {/* Trust row — three bordered cards, as in the reference design. The old version was
-              a muted fine-print list that read as a footnote; cards are scannable at a glance
-              and answer the three questions a COD shopper actually has before tapping Buy. */}
-          <div className="pdp-trust" aria-label="Delivery and payment promises">
-            <div className="pdp-trust-card"><b>Easy return</b><span>Before the rider leaves</span></div>
-            <div className="pdp-trust-card"><b>Check on delivery</b><span>Export quality product</span></div>
-            <div className="pdp-trust-card"><b>Easy exchange</b><span>Within 2 days</span></div>
-          </div>
+          <EstimatedDelivery />
         </div>
       </div>
 

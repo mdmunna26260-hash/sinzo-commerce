@@ -10,7 +10,7 @@ export async function getSuccessOrder(code: unknown, rawPhone: unknown) {
   const order = await db.order.findFirst({
     where: { code: code.trim().toUpperCase(), phone },
     select: {
-      code: true, phone: true, area: true, subtotal: true, discount: true,
+      id: true, code: true, phone: true, area: true, subtotal: true, discount: true,
       deliveryFee: true, total: true, status: true, paymentMethod: true, paymentStatus: true,
       items: { select: { title: true, variant: true, qty: true, price: true, image: true, productId: true, preorder: true,
         product: { select: { images: { orderBy: { position: "asc" }, take: 1, select: { url: true } } } },
@@ -22,7 +22,7 @@ export async function getSuccessOrder(code: unknown, rawPhone: unknown) {
   const received = order.payments.reduce((sum, row) => sum + (row.kind === "REFUND" ? -row.amount : row.amount), 0);
   const balance = order.paymentStatus === "PAID" ? 0 : Math.max(0, order.total - Math.max(0, received));
   return {
-    code: order.code, phone: order.phone, area: order.area, subtotal: order.subtotal, discount: order.discount,
+    id: order.id, code: order.code, phone: order.phone, area: order.area, subtotal: order.subtotal, discount: order.discount,
     deliveryFee: order.deliveryFee, total: order.total, status: order.status,
     paymentMethod: order.paymentMethod, paymentStatus: order.paymentStatus,
     // A legacy PARTIAL status without ledger rows is not a known balance.

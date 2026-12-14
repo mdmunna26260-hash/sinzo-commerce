@@ -94,6 +94,8 @@ async function main() {
     // Admin dashboard/orders read full Order rows, so a DB without these columns breaks them.
     await db.$executeRawUnsafe(`ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "giftDiscount" DOUBLE PRECISION NOT NULL DEFAULT 0`).catch(e => console.log(`  col Order.giftDiscount: ${e.message?.slice(0,80)}`));
     await db.$executeRawUnsafe(`ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "capiPurchaseSentAt" TIMESTAMP(3)`).catch(e => console.log(`  col Order.capiPurchaseSentAt: ${e.message?.slice(0,80)}`));
+    // Separate table avoids adding mandatory columns to every existing Order read.
+    await db.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "MetaPurchaseDelivery" ("orderId" INTEGER PRIMARY KEY, "claimToken" TEXT, "claimedAt" TIMESTAMP(3), "sentAt" TIMESTAMP(3))`);
     console.log("ensure-db: all DDL done ✓");
   } finally {
     await db.$disconnect();

@@ -52,3 +52,28 @@ or resolve an already-compromised VPS.
    No live VPS settings are changed by this repository patch alone; deployment and real
    provider/browser tests are required. Do not disclose passwords, tokens, customer data,
    private keys or unredacted logs in tickets or chat.
+
+## Shared client traffic bucket
+
+Search, browser tracking events and courier tracking additionally share one token
+bucket per resolved IP per application process. Capacity is 360 requests, refilling
+at 6 requests/second (360/minute). This is a token bucket, not a strict sliding
+window: a full bucket can allow up to roughly 720 requests in its first minute,
+including the initial 360 burst. Existing individual route limits still apply. On
+exhaustion search and courier return 429 with Retry-After; browser analytics returns
+200 with `throttled: true` and is not forwarded, so conversion events can be lost.
+
+Checkout, checkout autosave, admin, login, HTML, media, and all other routes are not
+covered by this shared bucket; their existing safeguards remain unchanged. This
+avoids letting analytics drain the same bucket as checkout, but is not a site-wide
+limit. Many real shoppers may share one carrier IP, so tune using traffic data and
+monitor `[client-traffic-bucket]` warnings without logging customer IPs. An unknown
+IP skips this shared bucket to avoid blocking everyone at once; existing per-route
+limits still apply. Proxy configuration must be verified and direct untrusted access
+blocked, or IP headers may be spoofed. There is no visitor identity guarantee.
+
+Buckets live in process memory, reset on restart and differ per process, Vercel
+function/instance, or VPS replica; 20,000 least-recently-used clients are retained,
+and high churn can evict a still-active bucket. Use a shared atomic store or a
+properly configured WAF/edge rate limiter for dependable cross-instance protection.
+Neither this nor the existing route limits protects against all DDoS traffic.

@@ -71,7 +71,7 @@ export default async function Invoice(props: { params: Promise<{ id: string }>; 
         <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderTop: "2px solid #111", fontWeight: 700, fontSize: 15 }}><span>TOTAL</span><span>{money(order.total)}</span></div>
       </div>
       <div style={{ marginTop: 40, fontSize: 12, color: "#555", textAlign: "center", borderTop: "1px solid #ddd", paddingTop: 16 }}>
-        Thank you for shopping with {store.name}! · {store.phone} · Returns accepted within 7 days
+        Thank you for shopping with {store.name}! · {store.phone} · Check and return before the delivery agent leaves · Exchange within 2 days, undamaged with original tags
       </div>
       <script dangerouslySetInnerHTML={{ __html: "setTimeout(()=>window.print(),350)" }} />
     </div>

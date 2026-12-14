@@ -6,6 +6,8 @@ import { getSettings, envFallback } from "./settings";
 export type CapiEvent = {
   eventName: string; // e.g. "Purchase"
   eventId: string;
+  apiVersion?: "v26.0";
+  requireReceipt?: boolean;
   eventSourceUrl?: string;
   userData?: {
     phone?: string;
@@ -53,7 +55,7 @@ export async function sendCapi(evt: CapiEvent): Promise<{ ok: boolean; configure
     fn: [sha256(firstName)].filter(Boolean),
     ln: [sha256(lastName)].filter(Boolean),
     external_id: evt.userData?.externalId ? [sha256(evt.userData.externalId)] : undefined,
-    country: ["bd"], // plain ISO-2 lowercase (Meta: country is NOT hashed)
+    country: evt.apiVersion === "v26.0" ? [sha256("bd")] : ["bd"],
     client_ip_address: evt.userData?.clientIp,
     client_user_agent: evt.userData?.userAgent,
     fbp: evt.userData?.fbp,
@@ -76,15 +78,19 @@ export async function sendCapi(evt: CapiEvent): Promise<{ ok: boolean; configure
   const release = acquireOutbound("meta");
   if (!release) return { ok: false, configured: true, error: "Outbound tracking temporarily rate limited" };
   try {
-    const res = await fetch(`https://graph.facebook.com/v18.0/${pixelId}/events?access_token=${encodeURIComponent(token)}`, {
+    const res = await fetch(`https://graph.facebook.com/${evt.apiVersion || "v18.0"}/${pixelId}/events?access_token=${encodeURIComponent(token)}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(5000),
     });
-    const json: any = await res.json().catch(() => ({}));
-    const ok = res.ok && !json.error;
+    const response: any = await res.json().catch(() => ({}));
+    // Meta/network errors can echo request details; never persist a credential.
+    const redact = (value: string) => value.split(token).join("[redacted]").split(encodeURIComponent(token)).join("[redacted]");
+    const json: any = JSON.parse(redact(JSON.stringify(response)));
+    const ok = res.ok && !json.error && (!evt.requireReceipt || json.events_received === 1);
     await db.trackingEvent.create({ data: { name: evt.eventName, eventId: evt.eventId, source: "capi", payload: JSON.stringify({ custom: evt.customData, matchKeys: Object.keys(userData), response: json }), ok, error: json.error?.message } }).catch(() => {});
-    return { ok, configured: true, error: json.error?.message };
+    return { ok, configured: true, error: json.error?.message || (evt.requireReceipt && !ok ? "Meta did not confirm one event" : undefined) };
   } catch (e: any) {
-    await db.trackingEvent.create({ data: { name: evt.eventName, eventId: evt.eventId, source: "capi", payload: JSON.stringify(evt.customData || {}), ok: false, error: String(e?.message || e) } }).catch(() => {});
-    return { ok: false, configured: true, error: String(e?.message || e) };
+    const error = String(e?.message || e).split(token).join("[redacted]").split(encodeURIComponent(token)).join("[redacted]");
+    await db.trackingEvent.create({ data: { name: evt.eventName, eventId: evt.eventId, source: "capi", payload: JSON.stringify(evt.customData || {}), ok: false, error } }).catch(() => {});
+    return { ok: false, configured: true, error };
   } finally { release(); }
 }

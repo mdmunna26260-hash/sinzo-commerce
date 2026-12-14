@@ -4,6 +4,7 @@ import { sendCapi } from "@/lib/capi";
 import { sendTikTokEvent } from "@/lib/tiktok";
 import { getSettings, envFallback } from "@/lib/settings";
 import { getClientIp } from "@/lib/ua";
+import { consumeClientTraffic } from "@/lib/client-rate-bucket";
 import { rateLimit } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ export async function POST(req: Request) {
     const ip = getClientIp(req);
     // Shared mobile-carrier IPs can represent many shoppers. This reduces the old
     // limit while keeping headroom; the outbound senders have separate global guards.
+    const shared = consumeClientTraffic(ip);
+    if (!shared.allowed) return NextResponse.json({ ok: true, throttled: true });
     if (!rateLimit("event:" + ip, 300, 60 * 1000)) {
       // answer 200 anyway: a throttled analytics call must never surface as a console error
       return NextResponse.json({ ok: true, throttled: true });
@@ -34,7 +37,8 @@ export async function POST(req: Request) {
     const ua = req.headers.get("user-agent") || undefined;
     const SERVER_EVENTS = ["ViewContent", "AddToCart", "InitiateCheckout", "AddPaymentInfo", "Purchase", "Search", "Lead"];
     let capi: any = { configured: false };
-    if (pixel && token && SERVER_EVENTS.includes(name)) {
+    // Purchase CAPI is sent only from verified order creation, not untrusted browser data.
+    if (pixel && token && SERVER_EVENTS.includes(name) && name !== "Purchase") {
       capi = await sendCapi({
         eventName: name, eventId: eventId || `srv_${Date.now().toString(36)}`,
         eventSourceUrl: url, userData: { clientIp: getClientIp(req), userAgent: ua, fbp, fbc, phone: phone || undefined, externalId: phone || undefined },

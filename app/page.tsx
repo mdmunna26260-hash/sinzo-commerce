@@ -14,7 +14,7 @@ import SmartImg from "@/components/smart-img";
 import SafeSection from "@/components/safe-section";
 import RecentlyViewedServer from "@/components/recently-viewed-server";
 import { makeReviewLoop } from "@/lib/review-marquee";
-import { discountPercent, pickDiscountProducts, pickLimitedProducts } from "@/lib/home-merchandising";
+import { discountPercent, pickDiscountProducts, pickLimitedProducts, selectHomeShelves } from "@/lib/home-merchandising";
 import { buildHomeHeroSlides } from "@/lib/home-hero";
 import { imgSrc } from "@/components/img-src";
 import { mergeHomeSections } from "@/lib/home-sections";
@@ -42,16 +42,9 @@ function Head({ no, eyebrow, title, href }: { no: string; eyebrow: string; title
 
 function ProductShelf({ products }: { products: any[] }) {
   if (!products.length) return null;
-  const pages = Array.from({ length: Math.ceil(products.length / 4) }, (_, index) => products.slice(index * 4, index * 4 + 4));
   return (
     <div className="grid grid-4 shelf-grid">
-      <Carousel className="shelf-carousel" desktopGrid>
-        {pages.map((page, pageIndex) => (
-          <div className="grid grid-4" key={"shelf-" + pageIndex}>
-            {page.map((product: any, index: number) => <ProductCard key={product.id} p={product} rd={(pageIndex * 4 + index) % 4} />)}
-          </div>
-        ))}
-      </Carousel>
+      {products.map((product: any, index: number) => <ProductCard key={product.id} p={product} rd={index % 4} />)}
     </div>
   );
 }
@@ -119,7 +112,7 @@ async function HomeContent() {
     }),
     db.collection.findUnique({
       where: { slug: "best-sellers" },
-      include: { products: { take: 8, select: colProductSelect } },
+      include: { products: { take: 24, select: colProductSelect } },
     }),
     // All published reviews, once each; featured first. Never expose pending
     // reviews or private phone fields, and never cap the animation at four.
@@ -158,7 +151,7 @@ async function HomeContent() {
   const cp = (collection: any) => toCards((collection?.products || []).map((entry: any) => entry.product));
   const featuredProducts = cp(featuredCol);
   const catalogCards = toCards(activeCatalog);
-  const discountProducts = pickDiscountProducts(catalogCards, 8);
+  const discountCandidates = pickDiscountProducts(catalogCards, 80);
   const limitedProducts = pickLimitedProducts(catalogCards, 8).map((product) => ({ ...product, badge: product.badge || "limited" }));
   // Winter Limited department: products whose category is the winter main cat or one of its subcats
   const winterCatIds = cats.filter((c: any) => c.slug === "winter-limited" || c.parentId != null && cats.find((x: any) => x.id === c.parentId)?.slug === "winter-limited").map((c: any) => c.id);
@@ -167,32 +160,48 @@ async function HomeContent() {
     orderBy: [{ position: "asc" }, { id: "asc" }], take: 12,
     select: { id: true, title: true, slug: true, price: true, comparePrice: true, stock: true, badge: true, isNew: true, isBestSeller: true, saleEnds: true, preorder: true, category: { select: { name: true } }, images: { select: { url: true }, orderBy: { position: "asc" }, take: 1 }, variants: { select: { id: true, size: true, color: true, stock: true, price: true } } },
   }) : [];
-  const biggestDiscount = discountProducts.reduce((max, product) => Math.max(max, discountPercent(product)), 0);
   const heroSlides = buildHomeHeroSlides(hp, [...featuredProducts, ...catalogCards]).map((slide) => ({
     ...slide,
     image: vb(slide.image) || slide.image,
     mobileImage: vb(slide.mobileImage) || slide.mobileImage,
   }));
   const sectionCfg = mergeHomeSections(s.homeSections);
-
+  const shelves = selectHomeShelves(sectionCfg, {
+    featured: featuredProducts,
+    bestsellers: cp(bestSellers),
+    discounts: discountCandidates,
+  });
+  const featuredShelf = shelves.featured || [];
+  const bestSellerShelf = shelves.bestsellers || [];
+  const discountProducts = shelves.discounts || [];
+  const biggestDiscount = discountProducts.reduce((max, product) => Math.max(max, discountPercent(product)), 0);
+  const categoryShortcuts = sectionCfg.some((section) => section.id === "categories" && section.enabled) && cats.length > 0 ? (
+    <nav className="home-category-shortcuts container" aria-label="Shop product categories">
+      <Link href="/products">All products</Link>
+      {cats.map((cat: any) => <Link key={cat.id} href={"/products?category=" + encodeURIComponent(cat.slug)}>{cat.name}</Link>)}
+    </nav>
+  ) : null;
 
   const sections: Record<string, React.ReactNode> = {
-    hero: heroSlides.length ? (
+    hero: (
       <>
+        {heroSlides.length > 0 && <>
         {/* Preload the LCP hero image so the browser fetches it at high priority before
             React hydrates (PSI: LCP was 5.0s because the image was discovered late). */}
         <link rel="preload" as="image" href={imgSrc(heroSlides[0].image, 1200)} imageSrcSet={[400, 600, 1000, 1200].map((w) => imgSrc(heroSlides[0].image, w) + " " + w + "w").join(", ")} imageSizes="100vw" fetchPriority="high" />
         <HeroCarousel key="hero" slides={heroSlides} intervalMs={6000} overlay={hp.heroOverlay !== false} />
         {/* 2nd announcement bar at the END of the hero — text from Settings → Homepage */}
         <Announcement text={hp.heroBottomAnnouncement} className="announce-hero-bottom" />
+        </>}
+        {categoryShortcuts}
       </>
-    ) : null,
-    featured: (
+    ),
+    featured: featuredShelf.length ? (
       <section className="section container section-tight-top" id="new-arrivals" key="featured">
         <Head no="01" eyebrow="Created for you" title={featuredCol?.title || "New Arrivals"} href={"/collections/" + featuredSlug} />
-        <ProductShelf products={featuredProducts} />
+        <ProductShelf products={featuredShelf} />
       </section>
-    ),
+    ) : null,
     categories: (
       <section className="section container" id="shop-categories" style={{ paddingTop: 0 }} key="categories">
         <Head no="02" eyebrow="Browse" title="Shop by Category" href="/products" />
@@ -239,12 +248,12 @@ async function HomeContent() {
         </div>
       </section>
     ) : null,
-    bestsellers: (
+    bestsellers: bestSellerShelf.length ? (
       <section className="section container" style={{ paddingTop: 0 }} key="bestsellers">
-        <Head no="04" eyebrow="Loved by hundreds" title="Best Sellers" href="/collections/best-sellers" />
-        <ProductShelf products={cp(bestSellers).slice(0, 8)} />
+        <Head no="04" eyebrow="Customer favourites" title="Best Sellers" href="/collections/best-sellers" />
+        <ProductShelf products={bestSellerShelf} />
       </section>
-    ),
+    ) : null,
     winter: winterProducts.length ? (
       <section className="section container merch-section merch-winter" id="winter-limited" style={{ paddingTop: 0 }} key="winter">
         <Head no="06" eyebrow="Winter drop" title="Winter Limited Product" href="/products?category=winter-limited" />
@@ -282,7 +291,8 @@ async function HomeContent() {
     <CartProvider>
       <Announcement text={hp.announcement} />
       <Header storeName={cfg.store?.name || "Store"} categories={navCats(cats)} />
-      <main id="main">
+      <main id="main" className="home-main">
+      {!sectionCfg.some((section) => section.id === "hero" && section.enabled) && categoryShortcuts}
       {sectionCfg.filter((x) => x.enabled).map((x) => (
         <Fragment key={x.id}>{sections[x.id] ? <SafeSection id={x.id}>{sections[x.id]}</SafeSection> : null}</Fragment>
       ))}

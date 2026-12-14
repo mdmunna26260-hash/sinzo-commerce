@@ -15,10 +15,6 @@ test('PDP exchange copy uses two days and requires undamaged products with origi
   assert.match(copy, /Exchanges are available within 2 days of delivery/);
   assert.match(copy, /undamaged, with all original tags intact/);
   assert.match(copy, /Damaged products or items without their original tags cannot be accepted for return or exchange/);
-  // the trust row is three cards now, so the promise is split across title + subline
-  assert.match(source, /<b>Check on delivery<\/b><span>Export quality product<\/span>/);
-  assert.match(source, /<b>Easy exchange<\/b><span>Within 2 days<\/span>/);
-  assert.match(source, /<b>Easy return<\/b><span>Before the rider leaves<\/span>/);
   assert.doesNotMatch(source, /7-day easy return|7-day return &amp; exchange|returns are free, we arrange the courier pickup/);
 });
 
@@ -48,10 +44,9 @@ test('PDP description starts expanded and the other rows start collapsed', () =>
   }
 });
 
-test('PDP trust row is three cards, one per promise', () => {
-  const cards = source.match(/className="pdp-trust-card"/g) || [];
-  assert.equal(cards.length, 3);
-  assert.match(source, /className="pdp-trust" aria-label="Delivery and payment promises"/);
+test('PDP uses the delivery estimate section instead of benefit cards', () => {
+  assert.match(source, /<EstimatedDelivery \/>/);
+  assert.doesNotMatch(source, /className="pdp-trust-card"/);
 });
 
 /* The description size is a setting, not a hard-coded number: the renderer must not carry

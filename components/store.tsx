@@ -184,7 +184,7 @@ export function tiktokProperties(data?: Record<string, any>): Record<string, any
   return out;
 }
 
-export function trackEvent(name: string, data?: Record<string, any>, opts?: { eventId?: string }): string {
+export function trackEvent(name: string, data?: Record<string, any>, opts?: { eventId?: string; metaEventId?: string }): string {
   const eventId = opts?.eventId || genEventId();
   const cfg = getCfg();
   const pixel = cfg?.integrations?.metaPixelId;
@@ -198,7 +198,7 @@ export function trackEvent(name: string, data?: Record<string, any>, opts?: { ev
     if (pixel && ensurePixel()) {
       const std = ["PageView", "ViewContent", "Search", "AddToCart", "InitiateCheckout", "AddPaymentInfo", "Purchase", "Lead", "CompleteRegistration"];
       const metaName = std.includes(name) ? name : "Custom" + name.replace(/\s/g, "");
-      w.fbq("track", metaName, data || {}, { eventID: eventId });
+      w.fbq("track", metaName, data || {}, { eventID: opts?.metaEventId || eventId });
     }
     // GA4
     if (ga4) {

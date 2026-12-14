@@ -3,14 +3,14 @@ export type HomeSectionConfig = { id: string; enabled: boolean };
 export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
   { id: "hero", enabled: true },
   { id: "featured", enabled: true },
-  { id: "categories", enabled: true },
-  { id: "discounts", enabled: true },
-  { id: "promo", enabled: true },
   { id: "bestsellers", enabled: true },
+  { id: "discounts", enabled: true },
+  { id: "testimonials", enabled: true },
+  { id: "categories", enabled: true },
+  { id: "promo", enabled: true },
   { id: "limited", enabled: true },
   { id: "winter", enabled: true },
   { id: "recently", enabled: true },
-  { id: "testimonials", enabled: true },
 ];
 
 /* Insert newly shipped sections beside their intended neighbour without

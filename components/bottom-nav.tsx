@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "./store";
+import { useOpenCartDrawer } from "./cart-drawer";
+import { openCartOnClick } from "./cart-drawer-link";
 
 /* Instagram-style compact icon tab bar — light glass pill, active = filled gray pill.
    Vercel-only, mobile only, all pages (except admin). */
@@ -66,6 +68,7 @@ const ITEMS = [
 export default function BottomNav() {
   const pathname = usePathname();
   const { count, ready } = useCart();
+  const openCart = useOpenCartDrawer();
   /* cart badge pop when count increases (waits for cart hydration) */
   const [pop, setPop] = useState(false);
   const prevCount = useRef<number | null>(null);
@@ -132,6 +135,7 @@ export default function BottomNav() {
             className={"tab-item" + (active ? " active" : "")}
             aria-current={active ? "page" : undefined}
             aria-label={item.label}
+            onClick={item.href === "/cart" ? (e) => openCartOnClick(e, openCart) : undefined}
           >
             <span className="tab-icon">
               {item.icon}

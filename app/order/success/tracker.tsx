@@ -2,9 +2,8 @@
 import { useEffect } from "react";
 import { trackEvent, setTrackingPhone, enhancePixelMatch } from "@/components/store";
 
-/* Fires the Meta Purchase pixel (+ GA4) ONCE on the thank-you page with the SAME
-   event_id the server used for Conversions API — accurate + deduplicated. */
-export default function PurchaseTracker({ eid, total, ids, num, phone }: { eid: string; total: number; ids: string[]; num: number; phone?: string }) {
+/* Meta uses the verified order code; TikTok retains its original checkout event ID. */
+export default function PurchaseTracker({ eid, orderId, metaEventId, total, items, num, phone }: { eid: string; orderId: string; metaEventId: string; total: number; items: { id: string; quantity: number; item_price: number }[]; num: number; phone?: string }) {
   useEffect(() => {
     if (!eid) return;
     // advanced matching: known order phone → this Purchase gets ph + external_id
@@ -15,11 +14,11 @@ export default function PurchaseTracker({ eid, total, ids, num, phone }: { eid: 
       sessionStorage.setItem(key, "1");
     } catch {}
     trackEvent("Purchase", {
-      value: total, currency: "BDT",
-      content_ids: ids, content_type: "product",
-      contents: ids.map((id) => ({ id, quantity: 1 })),
+      value: total, currency: "BDT", order_id: orderId,
+      content_ids: items.map((item) => item.id), content_type: "product",
+      contents: items,
       num_items: num,
-    }, { eventId: eid });
+    }, { eventId: eid, metaEventId });
     // strip eid so a manual refresh cannot refire (event_id dedup would also catch it)
     try {
       const u = new URL(window.location.href);
