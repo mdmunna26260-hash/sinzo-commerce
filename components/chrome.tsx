@@ -14,14 +14,33 @@ export type HeaderCfg = { storeName: string; announcement?: string; categories: 
 
 export function Announcement({ text, className = "" }: { text?: string; className?: string }) {
   if (!text) return null;
-  // 4 copies are needed for the CSS marquee loop, but a screen reader reads all four
-  // (and Google indexes them 4×). The track is decorative; one accessible copy is enough.
   const displayText = normalizeAnnouncementCopy(text);
-  const item = <span className="announce-item">{displayText}<i className="announce-dot" aria-hidden>◆</i></span>;
+  // The hero-bottom bar is intentionally static and keeps its existing layout.
+  if (className.split(/\s+/).includes("announce-hero-bottom")) {
+    return (
+      <div className={"announce " + className}>
+        <div className="announce-track" aria-hidden="true">
+          <span className="announce-item">{displayText}<i className="announce-dot" aria-hidden>◆</i></span>
+        </div>
+        <span className="sr-only">{displayText}</span>
+      </div>
+    );
+  }
+  // Each identical group fills at least a viewport, so even a short merchant
+  // message loops without a blank gap. Assistive technology reads the text once.
+  const messages = displayText.split("·").map((part) => part.trim()).filter(Boolean);
   return (
-    <div className={"announce" + (className ? " " + className : "")}>
+    <div className={"announce announce-top" + (className ? " " + className : "")}>
       <div className="announce-track" aria-hidden="true">
-        {item}{item}{item}{item}
+        {[0, 1].map((copy) => (
+          <div className="announce-group" key={copy}>
+            {(messages.length ? messages : [displayText]).map((message, index) => (
+              <span className="announce-item" key={index}>
+                <span>{message}</span><i className="announce-dot">◆</i>
+              </span>
+            ))}
+          </div>
+        ))}
       </div>
       <span className="sr-only">{displayText}</span>
     </div>
