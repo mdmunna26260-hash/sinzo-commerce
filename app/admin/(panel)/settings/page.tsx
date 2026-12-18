@@ -22,6 +22,7 @@ export default async function SettingsPage(props: { searchParams: Promise<any> }
     store: s.store, theme: s.theme, shipping: s.shipping, homepage: s.homepage,
     checkout: s.checkout, fraud: s.fraud, seo: s.seo, maintenance: s.maintenance, courier: courierCfg,
     notifications: notificationsCfg, integrations: s.integrations, homeSections: s.homeSections,
+    spinWheel: s.spinWheel || { enabled: false },
     policies: s.policies || {}, // legacy settings are retained but no longer published
   }} />;
 }

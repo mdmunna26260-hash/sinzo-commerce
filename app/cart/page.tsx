@@ -100,7 +100,7 @@ export default function CartPage() {
 
   if (!ready) {
     return (
-      <div className="container" aria-busy="true">
+      <div className="container cart-page" aria-busy="true">
         <div className="cart-head" style={{ margin: "26px 0 18px" }}><div className="sk-line" style={{ width: 190, height: 26, margin: 0 }} /></div>
         {[0, 1].map((i) => (
           <div key={i} style={{ display: "flex", gap: 14, padding: "14px 0", borderBottom: "1px solid var(--line)" }}>
@@ -120,7 +120,7 @@ export default function CartPage() {
 
   if (lines.length === 0) {
     return (
-      <div className="container">
+      <div className="container cart-page">
         <div className="cart-head">
           <div className="eyebrow">Shopping Cart</div>
           <h1>Your Cart</h1>
@@ -138,7 +138,7 @@ export default function CartPage() {
   const remaining = Math.max(0, FREE_T - effectiveTotal);
 
   return (
-    <div className="container" style={{ padding: "34px 24px 100px" }}>
+    <div className="container cart-page" style={{ padding: "34px 24px 100px" }}>
       <div className="cart-head">
         <div className="eyebrow">Shopping Cart</div>
         <h1>Your Cart</h1>
@@ -199,7 +199,7 @@ export default function CartPage() {
           <div className="sum-row"><span>Delivery (est.)</span><span>{(applied?.freeship || ship === 0) ? "Free" : "৳" + ship}</span></div>
           <div className="sum-row total"><span>Total</span><span>৳{total.toLocaleString("en-IN")}</span></div>
           <div className="coupon-row">
-            <input placeholder="Coupon code" value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} />
+            <input aria-label="Coupon code" placeholder="Coupon code" value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} />
             <button className="abtn" onClick={applyCoupon} disabled={busy} aria-busy={busy || undefined}>
               {busy && <span className="spinner" aria-hidden="true" />}{busy ? "Checking" : "Apply"}
             </button>

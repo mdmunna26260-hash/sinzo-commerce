@@ -261,12 +261,11 @@ check("the card progress bar follows the photo (the gallery index is reported up
 check("the progress component creates one highlighted segment per image",
   /Array\.from\(\{\s*length:\s*count\s*\}/.test(segmentedProgress) &&
   /index === current/.test(segmentedProgress) && /is-active/.test(segmentedProgress));
-check("mobile PDP swipe state and tapped segments use the same gallery index",
-  /count=\{N\}/.test(mobileGallery) && /activeIndex=\{active\}/.test(mobileGallery) &&
-  /onSelect=\{onIndexChange\}/.test(mobileGallery));
-check("desktop PDP progress segments can jump to the chosen photo",
-  /count=\{N\}/.test(pdpClient) && /activeIndex=\{img\}/.test(pdpClient) &&
-  /onSelect=\{goTo\}/.test(pdpClient));
+check("mobile PDP thumbnails select the same gallery index used for swiping",
+  /onClick=\{\(\) => onIndexChange\(i\)\}/.test(mobileGallery) && /aria-selected=\{i === active\}/.test(mobileGallery) &&
+  /onIndexChange\(active [+-] 1\)/.test(mobileGallery));
+check("desktop PDP thumbnails can jump to the chosen photo",
+  /onClick=\{\(\) => goTo\(i\)\}/.test(pdpClient) && /i === img/.test(pdpClient));
 check("the quick-add button is a SIBLING of the card link (a nested button eats the tap)",
   /<\/(?:Card)?Link>\s*\n\s*<QuickAdd/.test(parts)); // CardLink = the card <Link> + view-transition morph
 check("an arrow press never starts a drag", /closest\?\.\("\.cg-arrow"\)/.test(gallery));

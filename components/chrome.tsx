@@ -269,7 +269,6 @@ export function Footer({ cfg }: { cfg: any }) {
           <div>
             <h3 className="ft-h">Help</h3>
             <Link prefetch href="/track">Track Order</Link>
-            <Link prefetch href="/returns#delivery">Shipping</Link>
             <Link prefetch href="/returns">Returns &amp; Exchange</Link>
             <Link prefetch href="/blog">Journal</Link>
             {store.whatsapp && <a href={waLink(store.whatsapp)} target="_blank" rel="noreferrer noopener">WhatsApp Support</a>}
@@ -288,7 +287,7 @@ export function Footer({ cfg }: { cfg: any }) {
           <div>
             <div className="eyebrow" style={{ opacity: .75 }}>Newsletter</div>
             <h2>Join the {store.name || "SINZO"} list</h2>
-            <p>Early access to drops, private sales, and 10% off your first order.</p>
+            <p>News about new collections and updates from {store.name || "SINZO"}.</p>
           </div>
           <div>
             <form onSubmit={subscribe}>
@@ -314,6 +313,8 @@ export function Footer({ cfg }: { cfg: any }) {
 /* Scroll-to-top button: hidden at the top of the page, fades in after the user
    scrolls down, click scrolls smoothly back to the top. */
 export function ScrollToTop() {
+  const pathname = usePathname();
+  const isProductDetail = /^\/products\/[^/]+\/?$/.test(pathname || "");
   const [show, setShow] = useState(false);
   useEffect(() => {
     const onScroll = () => setShow(window.scrollY > 480);
@@ -322,6 +323,7 @@ export function ScrollToTop() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (isProductDetail) return null;
   return (
     <button
       type="button"

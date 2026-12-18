@@ -320,7 +320,7 @@ export default function SettingsClient({ groups, user, userCount, hasCourier, co
   const save = async (group: string, value: any) => {
     if (mutation.current) return;
     const label = SETTINGS_GROUP_LABELS[group] || group;
-    if (["shipping", "checkout", "maintenance", "courier", "fraud"].includes(group) && !confirm("Save " + label + " settings? These changes affect the live store.")) return;
+    if (["shipping", "checkout", "maintenance", "courier", "fraud", "spinWheel"].includes(group) && !confirm("Save " + label + " settings? These changes affect the live store.")) return;
     if (!begin()) return;
     const snapshot = JSON.parse(JSON.stringify(value ?? {}));
     setResults(current => ({ ...current, [group]: { ok: true, text: "Saving " + label + "..." } }));
@@ -451,6 +451,16 @@ export default function SettingsClient({ groups, user, userCount, hasCourier, co
       {tab === "Homepage Layout" && (
         <>
           <HomepageLayoutTab onChange={(sections: any[]) => setG((current: any) => ({ ...current, homeSections: sections }))} groups={g} save={save} busy={busy} collections={collections} products={products} />
+          <div className="acard" style={{ marginTop: 16 }}>
+            <div className="acard-h"><h3>Discount Spin Wheel</h3></div>
+            <div className="acard-b">
+              <label style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44 }}>
+                <input type="checkbox" checked={g.spinWheel?.enabled === true} onChange={e => setG({ ...g, spinWheel: { ...g.spinWheel, enabled: e.target.checked } })} /> Enable spin wheel
+              </label>
+              <p style={{ fontSize: 12.5, color: "var(--muted)" }}>OFF hides the wheel and stops new spins. Already issued coupons remain usable until expiry or redemption. A new browser can spin again; this is not a verified customer limit.</p>
+              <div style={{ marginTop: 12 }}>{saveBtn("spinWheel")}</div>
+            </div>
+          </div>
           <div className="acard" style={{ marginTop: 16 }}>
             <div className="acard-h"><h3>Hero Carousel</h3><div>{saveBtn("homepage")}</div></div>
             <div className="acard-b">

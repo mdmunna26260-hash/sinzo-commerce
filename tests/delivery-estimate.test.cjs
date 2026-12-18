@@ -40,3 +40,11 @@ test('product page replaces old benefit cards with one responsive delivery secti
   assert.match(component, /visibilitychange/); assert.match(component, /delayUntilDhakaMidnight/);
   assert.match(css, /\.pdp-delivery\s*\{[^}]*width:\s*100%/s);
 });
+
+
+test('only the calculated delivery dates are highlighted green', () => {
+  const component = fs.readFileSync('components/estimated-delivery.tsx', 'utf8');
+  const css = fs.readFileSync('app/globals.css', 'utf8');
+  assert.match(component, /Get it by <strong>\{date\}<\/strong>/);
+  assert.match(css, /\.pdp-delivery-copy strong \{[^}]*color:\s*#86d6a4/s);
+});

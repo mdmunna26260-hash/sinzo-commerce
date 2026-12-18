@@ -55,6 +55,9 @@ export async function PUT(req: Request) {
       return NextResponse.json({ error: "Hero bottom announcement must be a single line of max 300 characters" }, { status: 400 });
     }
   }
+  if (group === "spinWheel" && typeof value.enabled !== "boolean") {
+    return NextResponse.json({ error: "Spin wheel enabled must be a boolean" }, { status: 400 });
+  }
   if (group === "gift") {
     const { normalizeGiftRule } = await import("@/lib/gift");
     value.enabled = value.enabled === undefined ? true : value.enabled === true;
@@ -85,6 +88,7 @@ export async function PUT(req: Request) {
   // homeSections/homepage changes must show on "/" immediately — the homepage is ISR-cached
   // (revalidate 60), so without this the admin toggles "don't work" until the cache expires
   if (group === "homeSections" || group === "homepage") revalidatePath("/");
+  if (group === "spinWheel") revalidatePath("/", "layout");
   await logAudit(g.user.email, "SETTINGS_UPDATED", group);
   return NextResponse.json({ ok: true, value: maskAdminSettings({ [group]: merged })[group] });
 }

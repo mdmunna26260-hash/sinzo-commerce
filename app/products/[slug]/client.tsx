@@ -1,16 +1,17 @@
 "use client";
+import { useOpenCartDrawer } from "@/components/cart-drawer";
+import SizeRecommender from "@/components/size-recommender";
 import PdpWaitlist from "@/components/pdp-waitlist";
 import EstimatedDelivery from "@/components/estimated-delivery";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCart, trackEvent, toast, cartToast } from "@/components/store";
+import { useCart, trackEvent, toast } from "@/components/store";
 import { imgSrc, imgSrcSet, PDP_WIDTHS, PDP_SIZES, PDP_SRC_WIDTH, THUMB_WIDTHS } from "@/components/parts";
 import { warmImage, warmWhenIdle } from "@/components/img-warm";
 import { trackRecentlyViewed } from "@/components/recently-viewed";
 import MobileGallery from "@/components/mobile-gallery";
 import { normalizeComboOffers } from "@/lib/combo";
-import SegmentedProgress from "@/components/segmented-progress";
 import { notifyHeroMounted } from "@/components/view-transition";
 // LiveWatching import removed — live views OFF per user request
 import SoldCount from "@/components/sold-count";
@@ -227,8 +228,34 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
   const [color, setColor] = useState<string | null>(initialVariant?.color || null);
   const [qty, setQty] = useState(1);
   const [chart, setChart] = useState(false);
+  const [sizeGuide, setSizeGuide] = useState(false);
   const [buying, setBuying] = useState(false);
   const [adding, setAdding] = useState(false);
+  const openCart = useOpenCartDrawer();
+
+  // Only show the mobile shortcut after the real purchase button has scrolled
+  // above the viewport, not while the visitor is still viewing the gallery.
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+  const [pastAddButton, setPastAddButton] = useState(false);
+  useEffect(() => {
+    const button = addButtonRef.current;
+    if (!button) return;
+    const update = () => setPastAddButton(button.getBoundingClientRect().bottom <= 0);
+    update();
+    if (typeof IntersectionObserver !== "undefined") {
+      const observer = new IntersectionObserver(update, { threshold: 0 });
+      observer.observe(button);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => { window.removeEventListener("scroll", update); window.removeEventListener("resize", update); };
+  }, [product.id]);
+  const showStickyAdd = pastAddButton && !chart && !lightbox && !sizeGuide;
+  useEffect(() => {
+    document.body.classList.toggle("pdp-sticky-visible", showStickyAdd);
+    return () => document.body.classList.remove("pdp-sticky-visible");
+  }, [showStickyAdd]);
 
   // size sequence maintained: numbers ascending first (28, 30, …40), then letter sizes (S→XL)
   const sizes = Array.from(new Set(product.variants.map((v) => v.size).filter(Boolean))) as string[];
@@ -350,7 +377,7 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
     if (adding || buying) return; // no duplicate adds
     setAdding(true);
     add(line(), qty);
-    cartToast({ title: product.title, image: product.images[0]?.url, size: size || undefined, color: color || undefined, qty });
+    openCart?.();
     setTimeout(() => setAdding(false), 450); // brief confirmation state
   };
   // Mobile swipe gallery — enabled on ALL deployments (Vercel + VPS), 2026-09-10
@@ -371,7 +398,7 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
         <div className="pdp-gallery">
           {/* MOBILE: swipeable gallery — all deployments (Vercel + VPS) */}
           <div className="pdp-gallery-mobile mobile-only">
-            <MobileGallery images={product.images} title={product.title} active={img} onIndexChange={setImg}
+            <MobileGallery images={product.images} title={product.title} active={img} onIndexChange={setImg} colorLabel={color || product.colorName}
               onOpenOriginal={(i) => { setLbIdx(i); setLbZoom(false); setLightbox(true); }} />
             {avail <= 0 && !preorder && <div className="soldout-overlay"><span>Sold Out</span></div>}
           </div>
@@ -415,16 +442,6 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
             </button>
             {avail <= 0 && !preorder && <div className="soldout-overlay"><span>Sold Out</span></div>}
           </div>
-
-          {/* One thin, clickable progress segment per photo, kept below the main image. */}
-          {N > 1 && (
-            <SegmentedProgress
-              count={N}
-              activeIndex={img}
-              className="gal-progress"
-              onSelect={goTo}
-            />
-          )}
 
           {N > 1 && (
             <div className="thumbs" ref={thumbsRef}>
@@ -523,16 +540,16 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
 
           {sizes.length > 0 && (
             <>
-              <div className="opt-label">Size {(sizeChartHtml || sizeChartImage) && <button className="sizechart-link" onClick={() => setChart(true)}>📏 Size chart</button>}</div>
-              <div className="sizes">
+              <div className="opt-label pdp-size-heading"><span>Size{size ? ` — ${size}` : ""}</span><div className="pdp-size-links"><button type="button" className="size-guide-link" onClick={() => setSizeGuide(true)}>Find my size</button>{(sizeChartHtml || sizeChartImage) && <button type="button" className="sizechart-link" onClick={() => setChart(true)}>Size chart</button>}</div></div>
+              <div className="pdp-size-grid"><div className="sizes" role="group" aria-label="Select size">
                 {sizes.map((s) => {
                   const stock = sizeStock[s] || 0;
                   return (
-                    <button key={s} className={"size-btn" + (size === s ? " active" : "")} disabled={stock <= 0 && !preorder}
+                    <button type="button" key={s} className={"size-btn" + (size === s ? " active" : "")} aria-pressed={size === s} disabled={stock <= 0 && !preorder}
                       onClick={() => { setSize(s); setQty(1); }}>{s}</button>
                   );
                 })}
-              </div>
+              </div></div>
             </>
           )}
           {colors.length > 0 && (
@@ -540,7 +557,7 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
               <div className="opt-label">Color {color && <span style={{ textTransform: "none", letterSpacing: 0 }}>— {color}</span>}</div>
               <div className="sizes">
                 {colors.map((c) => (
-                  <button key={c} title={c} aria-label={c} className={"color-dot" + (color === c ? " active" : "")}
+                  <button type="button" key={c} title={c} aria-label={c} aria-pressed={color === c} className={"color-dot" + (color === c ? " active" : "")}
                     style={{ background: c.toLowerCase() === "white" || c.toLowerCase() === "off-white" || c.toLowerCase() === "cream" ? "#f4f0e8" : c.toLowerCase() }}
                     onClick={() => { setColor(c); setQty(1); showColorImage(c); }} />
                 ))}
@@ -567,7 +584,7 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
                 <span>{qty}</span>
                 <button type="button" onClick={() => setQty(Math.min(qty + 1, preorder ? 99 : (avail || 1)))} aria-label="Increase quantity">+</button>
               </div>
-              <button className="btn pdp-add" disabled={(avail <= 0 && !preorder) || adding} aria-busy={adding || undefined} onClick={addLine}>
+              <button ref={addButtonRef} className="btn pdp-add" disabled={(avail <= 0 && !preorder) || adding} aria-busy={adding || undefined} onClick={addLine}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.6 7.6h11L13.7 18.6a1.7 1.7 0 0 1-1.7 1.5H6.3a1.7 1.7 0 0 1-1.7-1.5z"/><path d="M6.7 7.6V6.1a3.6 3.6 0 0 1 7.2 0v1.5"/><path d="M19.7 2.8v4.4M17.5 5h4.4"/></svg>
                 {adding && <span className="spinner" aria-hidden="true" />}<span style={adding ? { marginLeft: 8 } : undefined}>{adding ? "Adding…" : preorder ? "Pre-order" : "Add to cart"}</span>
               </button>
@@ -580,6 +597,22 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
           <EstimatedDelivery />
         </div>
       </div>
+
+      {showStickyAdd && (
+        <div className="pdp-sticky-add" role="region" aria-label="Quick add to cart">
+          <div className="pdp-sticky-info">
+            <span className="pdp-sticky-title">{product.title}</span>
+            <div className="pdp-sticky-price"><b>৳{price.toLocaleString("en-IN")}</b>{qty > 1 && <span> × {qty}</span>}</div>
+          </div>
+          {sizes.length > 0 && <label className="pdp-sticky-size"><span className="sr-only">Size</span><select aria-label="Change size" value={size || ""} onChange={(e) => { setSize(e.target.value); setQty(1); }}>
+            {!size && <option value="" disabled>Size</option>}
+            {sizes.map((s) => <option key={s} value={s} disabled={!product.variants.some((v) => v.size === s && (!color || v.color === color) && (preorder || (v.stock > 0 && product.stock > 0)))}>Size {s}{!sizeStock[s] ? " — Sold out" : ""}</option>)}
+          </select></label>}
+          <button type="button" className="btn pdp-sticky-button" disabled={(avail <= 0 && !preorder) || adding || buying} aria-busy={adding || undefined} onClick={addLine}>
+            {adding ? "Adding…" : (avail <= 0 && !preorder) ? "Sold out" : preorder ? "Pre-order" : "Add to cart"}
+          </button>
+        </div>
+      )}
 
       {/* ---- expandable rows (the reference: label left, + right, thin rules) ----
           native <details>/<summary> on purpose: no state, no JS round-trip, keyboard + screen-reader
@@ -623,6 +656,8 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
           </details>
         </div>
       </section>
+
+      {sizeGuide && <SizeRecommender title={product.title} categoryName={product.categoryName} categorySlug={product.categorySlug} sizeChartHtml={sizeChartHtml} sizes={sizes} stockMap={sizeStock} onClose={() => setSizeGuide(false)} onApply={(recommended) => { setSize(recommended); setQty(1); setSizeGuide(false); }} />}
 
       {/* size chart modal */}
       {chart && (sizeChartImage || sizeChartHtml) && (

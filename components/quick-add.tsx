@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useCart, toast, cartToast } from "./store";
+import { useCart, toast } from "./store";
+import { useOpenCartDrawer } from "./cart-drawer";
 import { sortSizes } from "@/lib/sizes";
 
 /* Quick add to cart, straight from a product card.
@@ -44,6 +45,7 @@ const money = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
 
 export default function QuickAdd({ p }: { p: QaProduct }) {
   const { add } = useCart();
+  const openCart = useOpenCartDrawer();
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -83,8 +85,8 @@ export default function QuickAdd({ p }: { p: QaProduct }) {
     }
     setBusy(true);
     add(lineFor(v), qty);
-    cartToast({ title: p.title, image: p.image, size: v?.size || undefined, color: v?.color || undefined, qty });
     if (close) setOpen(false);
+    openCart?.(btnRef.current);
     setTimeout(() => setBusy(false), 380);
   };
 

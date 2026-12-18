@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { getSettings, publicSettings } from "@/lib/settings";
 import { getCategories } from "@/lib/catalog";
 import { navCats } from "@/lib/category-tree";
-import { Header, Footer, Announcement } from "@/components/chrome";
+import { Header, Footer } from "@/components/chrome";
 import { imgSrc, PDP_WIDTHS, PDP_SIZES, PDP_SRC_WIDTH } from "@/components/img-src";
 import RelatedStrip from "@/components/related-strip";
 import ProductPageClient from "./client";
@@ -271,10 +271,9 @@ export default async function PDP(props: { params: Promise<{ slug: string }>; se
           fetchPriority="high"
         />
       )}
-      <Announcement text={s.homepage?.announcement} />
       <Header storeName={cfg.store?.name || "Store"} categories={navCats(cats)} />
       <div className="container">
-        <div style={{ padding: "22px 0 0", fontSize: 12.5, color: "var(--muted)" }}>
+        <div className="pdp-breadcrumb">
           <Link href="/">Home</Link> / <Link href="/products">Shop</Link> {(p as any).category && String((p as any).category.name || "").trim().toLowerCase() !== String(p.title || "").trim().toLowerCase() && <>/ <Link href={"/products?category=" + (p as any).category.slug}>{(p as any).category.name}</Link></>} / <span style={{ color: "var(--text)" }}>{p.title}</span>
         </div>
         {/* The Delivery row reads the same admin shipping fields the checkout uses (with the same

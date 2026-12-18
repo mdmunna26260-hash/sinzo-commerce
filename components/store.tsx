@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { safeTrackingUrl } from "@/lib/recovery-client";
 import { imgSrc } from "@/components/img-src";
+import { updateCartLine } from "@/lib/cart-lines";
 import { cartComboQuote } from "@/lib/combo";
 
 /* ============ Client-side tracking service (Meta Pixel + GA4 + GTM + server CAPI) ============ */
@@ -294,13 +295,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       : l));
   };
   const updateLine: CartCtx["updateLine"] = (key, patch) => {
-    commit(loadCart().map((l) => {
-      if (l.key !== key) return l;
-      const merged = { ...l, ...patch };
-      if (patch.variantId != null) merged.key = `${merged.productId}:${patch.variantId}`; // size change → new identity
-      merged.qty = Math.max(1, Math.min(merged.qty || 1, merged.stock || 99));
-      return merged;
-    }));
+    commit(updateCartLine(loadCart(), key, patch));
   };
   const remove: CartCtx["remove"] = (key) => commit(loadCart().filter((x) => x.key !== key));
   const clear = () => commit([]);
