@@ -15,7 +15,9 @@ test('mobile gallery uses actual photos, dynamic count, colour and existing inte
   assert.doesNotMatch(gallery, /<SegmentedProgress/);
   assert.doesNotMatch(product, /<SegmentedProgress/);
   assert.match(gallery, /onClick=\{\(\) => onIndexChange\(i\)\}/);
-  assert.match(css, /\.pdp-gallery-mobile \.mgal-thumbs \{ gap: 5px; padding: 4px/);
+  assert.match(css, /\.pdp-gallery-mobile \.mgal-thumbs \{ gap: 6px; padding: 4px 0 2px/);
+  assert.match(css, /\.pdp-gallery-mobile \.mgal-thumbs button \{[^}]*clamp\(88px, 29%, 200px\)[^}]*aspect-ratio: 1[^}]*border-radius: 4px/);
+  assert.match(gallery, /aria-selected=\{i === active\}/);
   assert.match(product, /colorLabel=\{color \|\| product\.colorName\}/);
   assert.match(css, /\.pdp-gallery-mobile \.mgal-viewport \{ aspect-ratio: 4 \/ 5/);
 });
@@ -35,7 +37,7 @@ test('size guide uses real chart and selected-colour stock, handles unavailable 
   assert.match(guide, /result\.status === "uncertain"/);
   assert.match(guide, /disabled=\{result\.status !== "ok"\}/);
   assert.match(guide, /stockMap\[result\.size\]/);
-  assert.match(guide, /not a guaranteed fit/);
+  assert.match(guide, /not guaranteed equivalents/);
   assert.match(guide, /role="dialog" aria-modal="true"/);
   assert.match(guide, /event\.key === "Escape"/);
   assert.match(guide, /previous\.focus\(\)/);
@@ -48,4 +50,12 @@ test('size guide takes height in feet and inches and converts it for recommendat
   assert.match(guide, /\(heightFeet \* 12 \+ heightInches\) \* 2\.54/);
   assert.match(guide, /select:not\(\[disabled\]\)/);
   assert.doesNotMatch(guide, /\{heightCm\} cm/);
+});
+
+
+test('size guide displays numeric and letter estimates but applies the actual stocked variant', () => {
+  assert.match(guide, /<small>Numeric<\/small><strong>\{result\.numericSize \|\| "—"\}<\/strong>/);
+  assert.match(guide, /<small>Letter<\/small><strong>\{result\.alphaSize \|\| "—"\}<\/strong>/);
+  assert.match(guide, /Product size: \{result\.size\}/);
+  assert.match(guide, /result\.status === "ok" && \(stockMap\[result\.size\] \|\| 0\) > 0\) onApply\(result\.size\)/);
 });

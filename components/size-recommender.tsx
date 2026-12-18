@@ -50,9 +50,19 @@ export default function SizeRecommender({ title, categoryName, categorySlug, siz
         </fieldset>
         <label className="size-guide-field"><span>Weight <strong>{weightKg} kg</strong></span><input type="range" min="35" max="175" value={weightKg} onChange={(e) => setWeight(Number(e.target.value))} /></label>
         <div className="size-guide-result" aria-live="polite">
-          {result.status === "uncertain" ? <p>We couldn’t suggest a size for these details. Please check the size chart or contact us.</p> : <><div><span>Suggested size</span><strong>{result.size}</strong>{result.status === "oos" && <small>Currently out of stock</small>}</div><button type="button" className="btn" disabled={result.status !== "ok"} onClick={() => { if (result.status === "ok" && (stockMap[result.size] || 0) > 0) onApply(result.size); }}>Apply</button></>}
+          {result.status === "uncertain" ? <p>We couldn’t suggest a size for these details. Please check the size chart or contact us.</p> : <>
+            <div className="size-guide-suggestion">
+              <span>Suggested size (approx.)</span>
+              <div className="size-guide-values">
+                <div><small>Numeric</small><strong>{result.numericSize || "—"}</strong></div>
+                <div><small>Letter</small><strong>{result.alphaSize || "—"}</strong></div>
+              </div>
+              <small>Product size: {result.size}{result.status === "oos" ? " · Out of stock" : ""}</small>
+            </div>
+            <button type="button" className="btn" disabled={result.status !== "ok"} onClick={() => { if (result.status === "ok" && (stockMap[result.size] || 0) > 0) onApply(result.size); }}>Apply</button>
+          </>}
         </div>
-        <p className="size-guide-note">This is an estimate, not a guaranteed fit. Please check the size chart when available.</p>
+        <p className="size-guide-note">Numeric and letter sizes are approximate guides, not guaranteed equivalents. Apply selects the listed product size. Please check the size chart when available.</p>
       </div>
     </div>
   );
