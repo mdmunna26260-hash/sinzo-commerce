@@ -49,7 +49,7 @@ export default function CustomerLoginPage() {
   };
 
   return (
-    <div style={{ minHeight: "72vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "60px 20px" }}>
+    <div className="customer-login" style={{ minHeight: "72vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "60px 20px" }}>
       <div style={{ width: "100%", maxWidth: 440 }}>
         <div style={{ textAlign: "center", marginBottom: 26 }}>
           <div className="eyebrow">Welcome</div>
@@ -57,15 +57,15 @@ export default function CustomerLoginPage() {
           <p style={{ color: "var(--muted)", fontSize: 14 }}>Order history, faster checkout, exclusive offers.</p>
         </div>
         <div style={{ display: "flex", gap: 6, marginBottom: 18 }}>
-          <button className={"chip" + (mode === "login" ? " active" : "")} style={{ cursor: "pointer", flex: 1 }} onClick={() => { setMode("login"); setErr(""); }}>Login</button>
-          <button className={"chip" + (mode === "register" ? " active" : "")} style={{ cursor: "pointer", flex: 1 }} onClick={() => { setMode("register"); setErr(""); }}>Register</button>
+          <button type="button" aria-pressed={mode === "login"} className={"chip" + (mode === "login" ? " active" : "")} style={{ cursor: "pointer", flex: 1 }} onClick={() => { setMode("login"); setErr(""); }}>Login</button>
+          <button type="button" aria-pressed={mode === "register"} className={"chip" + (mode === "register" ? " active" : "")} style={{ cursor: "pointer", flex: 1 }} onClick={() => { setMode("register"); setErr(""); }}>Register</button>
         </div>
         <form onSubmit={submit} className="acard" style={{ padding: 26, display: "grid", gap: 14 }}>
           {err && <div className="noti err">{err}</div>}
           {mode === "register" && (
             <div className="field" style={{ marginBottom: 0 }}>
-              <label>Full Name *</label>
-              <input required name="name" autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Rahim Ahmed" autoCapitalize="words" />
+              <label htmlFor="register-name">Full Name *</label>
+              <input required id="register-name" name="name" autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Rahim Ahmed" autoCapitalize="words" />
             </div>
           )}
           <div className="field" style={{ marginBottom: 0 }}>
@@ -74,8 +74,8 @@ export default function CustomerLoginPage() {
           </div>
           {mode === "register" && (
             <div className="field" style={{ marginBottom: 0 }}>
-              <label>Email (optional)</label>
-              <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@example.com" />
+              <label htmlFor="register-email">Email (optional)</label>
+              <input id="register-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@example.com" />
             </div>
           )}
           <div className="field" style={{ marginBottom: 0 }}>

@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { imgSrc, imgSrcSet, PDP_WIDTHS, PDP_SIZES, PDP_SRC_WIDTH, THUMB_WIDTHS } from "./img-src";
 import { warmImage } from "./img-warm";
-import SegmentedProgress from "./segmented-progress";
 
 type Img = { url: string; alt: string };
 
@@ -15,8 +14,8 @@ type Img = { url: string; alt: string };
    - Skeleton + subtle fade-in per image; neighbours preloaded
    - Vertical page scroll stays natural (axis lock) */
 
-export default function MobileGallery({ images, title, active, onIndexChange, onOpenOriginal }: {
-  images: Img[]; title: string; active: number; onIndexChange: (i: number) => void;
+export default function MobileGallery({ images, title, active, onIndexChange, onOpenOriginal, colorLabel }: {
+  images: Img[]; title: string; active: number; onIndexChange: (i: number) => void; colorLabel?: string | null;
   onOpenOriginal?: (i: number) => void; // mobile "view original image" (PC-style full size)
 }) {
   const N = images.length;
@@ -35,7 +34,7 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
     el.style.transform = `translate3d(-${i * W}%,0,0)`;
   }, []);
 
-  // keep track in sync when index changes from outside (progress bar/thumbs)
+  // keep track in sync when index changes from outside (thumbnails)
   useEffect(() => { if (!dragging) slideTo(active); }, [active, dragging, slideTo]);
 
   // keep the active thumbnail scrolled into view (strip scrolls, page never jumps)
@@ -176,6 +175,8 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
             </div>
           ))}
         </div>
+        {colorLabel && <span className="mgal-color-tag">{colorLabel}</span>}
+        {N > 1 && <span className="mgal-slide-counter" aria-label={`Image ${active + 1} of ${N}`}>{active + 1} / {N}</span>}
         {/* "View original image" — same full-size photo the PC gallery/lightbox shows */}
         {onOpenOriginal && (
           <button
@@ -188,17 +189,6 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
           </button>
         )}
       </div>
-
-      {/* Thin segmented progress bar BELOW the image: one segment per photo, with the active
-          segment filled. Tapping a segment jumps directly to that image. */}
-      {N > 1 && (
-        <SegmentedProgress
-          count={N}
-          activeIndex={active}
-          className="mgal-progress"
-          onSelect={onIndexChange}
-        />
-      )}
 
       {/* thumbnail strip — tap to jump, active highlighted, auto-centred */}
       {N > 1 && (
@@ -215,7 +205,7 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
               <img
                 src={imgSrc(im.url, 200) || im.url}
                 srcSet={imgSrcSet(im.url, THUMB_WIDTHS)}
-                sizes="56px"
+                sizes="(max-width: 899px) 25vw, 56px"
                 alt=""
                 loading={Math.abs(i - active) <= 1 ? "eager" : "lazy"}
                 decoding="async"

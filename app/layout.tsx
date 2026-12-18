@@ -1,4 +1,5 @@
 import CartDrawerProvider from "@/components/cart-drawer";
+import SpinWheel from "@/components/spin-wheel";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import RevealInit from "@/components/reveal";
@@ -277,6 +278,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             is excluded by `body:has(.admin-body)`. */}
         <div className="scroll-progress" aria-hidden />
         {children}
+        <SpinWheel enabled={cfg?.spinWheel?.enabled === true} />
         <ScrollToTop />
         </CartDrawerProvider>
         </CartProvider>

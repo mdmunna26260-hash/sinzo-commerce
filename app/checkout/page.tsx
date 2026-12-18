@@ -390,7 +390,7 @@ export default function CheckoutPage() {
         <section className="checkout-minimal-form" aria-label="Delivery details">
           <div className="checkout-minimal-fields">
             <div className="field checkout-field">
-              <label className="sr-only" htmlFor="checkout-phone">Mobile number</label>
+              <label className="checkout-label" htmlFor="checkout-phone">Mobile number</label>
               <input
                 id="checkout-phone"
                 type="tel"
@@ -406,7 +406,7 @@ export default function CheckoutPage() {
               {errors.phone && <div className="err" id="checkout-phone-error">{errors.phone}</div>}
             </div>
             <div className="field checkout-field">
-              <label className="sr-only" htmlFor="checkout-email">Email (optional)</label>
+              <label className="checkout-label" htmlFor="checkout-email">Email (optional)</label>
               <input
                 id="checkout-email"
                 type="email"
@@ -420,7 +420,7 @@ export default function CheckoutPage() {
               {errors.email && <div className="err" id="checkout-email-error">{errors.email}</div>}
             </div>
             <div className="field checkout-field">
-              <label className="sr-only" htmlFor="checkout-name">Full name</label>
+              <label className="checkout-label" htmlFor="checkout-name">Full name</label>
               <input
                 id="checkout-name"
                 value={form.name}
@@ -434,7 +434,7 @@ export default function CheckoutPage() {
               {errors.name && <div className="err" id="checkout-name-error">{errors.name}</div>}
             </div>
             <div className="field checkout-field">
-              <label className="sr-only" htmlFor="checkout-address">Address (house, road, thana, district)</label>
+              <label className="checkout-label" htmlFor="checkout-address">Address (house, road, thana, district)</label>
               <textarea
                 id="checkout-address"
                 value={form.address}

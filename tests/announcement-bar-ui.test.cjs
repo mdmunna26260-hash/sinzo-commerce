@@ -20,3 +20,13 @@ test('hero-bottom announcement remains a static separate presentation', () => {
   assert.match(chrome, /includes\("announce-hero-bottom"\)/);
   assert.match(css, /\.announce-hero-bottom \.announce-track\s*\{\s*animation:\s*none/);
 });
+
+test('announcement is hidden only on product detail pages', () => {
+  const productDetail = fs.readFileSync('app/products/[slug]/page.tsx', 'utf8');
+  const products = fs.readFileSync('app/products/page.tsx', 'utf8');
+  const home = fs.readFileSync('app/page.tsx', 'utf8');
+  assert.doesNotMatch(productDetail, /<Announcement\b/);
+  assert.match(productDetail, /<Header\b/);
+  assert.match(products, /<Announcement\b/);
+  assert.match(home, /<Announcement\b/);
+});

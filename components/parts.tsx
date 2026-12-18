@@ -51,17 +51,19 @@ export function ProductCard({ p, rd }: { p: CardProduct; rd?: number }) {
       </CardMedia>
       <div className="pcard-info">
         <div className="pcard-title">{p.title}</div>
-        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 8 }}>
-          {p.colors && p.colors.length > 0 && (
-            <span className="pcard-colors" title={p.colors.join(", ")}>
-              {p.colors.slice(0, 4).map((c, i) => (
-                <i key={i} style={{ background: ["white", "off-white", "cream"].includes(c.toLowerCase()) ? "#f4f0e8" : c.toLowerCase() }} />
-              ))}
-            </span>
-          )}
-        </div>
-        {p.sizes && p.sizes.length > 0 && (
-          <div className="pcard-sizes">Size: {sortSizes(p.sizes).join(", ")}</div>
+        {((p.sizes && p.sizes.length > 0) || (p.colors && p.colors.length > 0)) && (
+          <div className="pcard-meta">
+            {p.sizes && p.sizes.length > 0 && (
+              <div className="pcard-sizes">Size: {sortSizes(p.sizes).join(", ")}</div>
+            )}
+            {p.colors && p.colors.length > 0 && (
+              <span className="pcard-colors" title={p.colors.join(", ")} aria-label={"Colors: " + p.colors.join(", ")}>
+                {p.colors.slice(0, 4).map((c, i) => (
+                  <i key={i} aria-hidden="true" style={{ background: ["white", "off-white", "cream"].includes(c.toLowerCase()) ? "#f4f0e8" : c.toLowerCase() }} />
+                ))}
+              </span>
+            )}
+          </div>
         )}
         <div className="price">
           <b>৳{p.price.toLocaleString("en-IN")}</b>

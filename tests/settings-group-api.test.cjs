@@ -24,3 +24,10 @@ test('canonical settings save response masks stored secrets while preserving mas
 test('invalid shipping values do not persist or report a successful group', async () => {
   const ui = api(); assert.equal((await ui.put('shipping', { insideDhaka: -1 })).status, 400); assert.deepEqual(ui.saved, []);
 });
+test('spin wheel switch accepts only a boolean and saves its own group', async () => {
+  const ui = api();
+  assert.equal((await ui.put('spinWheel', { enabled: 'true' })).status, 400);
+  assert.equal(ui.saved.length, 0);
+  assert.equal((await ui.put('spinWheel', { enabled: true })).status, 200);
+  assert.deepEqual(ui.saved[0], ['spinWheel', { enabled: true }]);
+});

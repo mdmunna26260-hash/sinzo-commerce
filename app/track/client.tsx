@@ -89,7 +89,7 @@ export default function TrackClient() {
         One box, anything you have: courier tracking number, consignment ID, your <b>ORD-…</b> code — or just the mobile number you ordered with.
       </p>
       <form className="trk-form" onSubmit={(e) => { e.preventDefault(); lookup(code); }}>
-        <label className="sr-only" htmlFor="trk-q">Tracking number, consignment ID or order code</label>
+        <label className="trk-label" htmlFor="trk-q">Tracking number, order code or mobile number</label>
         <input
           id="trk-q" className="trk-input" placeholder="Tracking number / consignment ID / ORD-1001"
           value={code} onChange={(e) => setCode(e.target.value)}

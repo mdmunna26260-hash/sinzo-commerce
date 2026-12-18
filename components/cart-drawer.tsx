@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { imgSrc } from "./img-src";
-import { useCart } from "./store";
+import { useCart, toast, type CartLine } from "./store";
+import { sortSizes } from "@/lib/sizes";
 
-const CartDrawerContext = createContext<(() => void) | null>(null);
+const CartDrawerContext = createContext<((opener?: HTMLElement | null) => void) | null>(null);
 export function useOpenCartDrawer() { return useContext(CartDrawerContext); }
 
 export default function CartDrawerProvider({ children }: { children: React.ReactNode }) {
@@ -26,7 +27,7 @@ export default function CartDrawerProvider({ children }: { children: React.React
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); setOpen(false); return; }
       if (e.key !== "Tab") return;
-      const focusable = drawerRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+      const focusable = drawerRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), select:not([disabled])');
       if (!focusable?.length) return;
       const first = focusable[0], last = focusable[focusable.length - 1];
       if (e.shiftKey && (document.activeElement === first || !drawerRef.current?.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
@@ -40,7 +41,7 @@ export default function CartDrawerProvider({ children }: { children: React.React
     };
   }, [open]);
 
-  const show = () => { openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setOpen(true); };
+  const show = (opener?: HTMLElement | null) => { openerRef.current = opener || (document.activeElement instanceof HTMLElement ? document.activeElement : null); setOpen(true); };
   const close = () => setOpen(false);
   return (
     <CartDrawerContext.Provider value={show}>
@@ -64,7 +65,7 @@ export default function CartDrawerProvider({ children }: { children: React.React
                   </Link>
                   <div className="cart-drawer-item-info">
                     <Link href={"/products/" + line.slug} onClick={close} className="cart-drawer-item-title">{line.title}</Link>
-                    {[line.size, line.color].filter(Boolean).length > 0 && <div className="cart-drawer-meta">{[line.size, line.color].filter(Boolean).join(" · ")}</div>}
+                    {line.freeGift ? <div className="cart-drawer-meta">{[line.size, line.color].filter(Boolean).join(" · ")}</div> : <DrawerSizePicker line={line} /> }
                     <div className="cart-drawer-price">৳{(Number(line.price || 0) * (line.qty || 1)).toLocaleString("en-IN")}</div>
                     <div className="cart-drawer-actions">
                       <div className="qty">
@@ -91,4 +92,52 @@ export default function CartDrawerProvider({ children }: { children: React.React
       )}
     </CartDrawerContext.Provider>
   );
+}
+
+
+type SizeVariant = { id: number; size: string | null; color: string | null; stock: number; price: number | null };
+function DrawerSizePicker({ line }: { line: CartLine }) {
+  const { updateLine, lines } = useCart();
+  const [variants, setVariants] = useState<SizeVariant[] | null>(null);
+  const [stock, setStock] = useState(0);
+  const [preorder, setPreorder] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/cart/variant?productId=${line.productId}`).then((r) => { if (!r.ok) throw new Error(); return r.json(); }).then((data) => {
+      if (!active) return;
+      setVariants(data.variants || []); setStock(data.productStock); setPreorder(!!data.preorder);
+    }).catch(() => { if (active) setMessage("Sizes unavailable. Please try again later."); });
+    return () => { active = false; };
+  }, [line.productId]);
+  const candidates = (variants || []).filter((v) => (v.color || "") === (line.color || "") && !!v.size);
+  const sizes = sortSizes(Array.from(new Set(candidates.map((v) => v.size!))));
+  const changeSize = async (size: string) => {
+    setBusy(true); setMessage("");
+    try {
+      const params = new URLSearchParams({ productId: String(line.productId), size });
+      params.set("color", line.color || "");
+      const response = await fetch(`/api/cart/variant?${params}`);
+      const data = await response.json();
+      if (!response.ok || !data.match || (data.match.color || "") !== (line.color || "")) { setMessage("That size is no longer available."); return; }
+      const match = data.match;
+      const existing = lines.find((l) => l.key === `${line.productId}:${match.id}` && l.key !== line.key && !l.freeGift);
+      if (line.qty + (existing?.qty || 0) > match.stock) toast(`Quantity adjusted to available stock (${match.stock}).`);
+      updateLine(line.key, { variantId: match.id, size, price: match.price, stock: match.stock });
+    } catch { setMessage("Could not change size. Please try again."); }
+    finally { setBusy(false); }
+  };
+  return <div className="cart-drawer-meta">
+    {sizes.length > 0 ? <label className="cart-drawer-size">Size <select aria-label={`Change size for ${line.title}`} value={line.size || ""} disabled={busy} onChange={(e) => void changeSize(e.target.value)}>
+      {!line.size && <option value="" disabled>Select</option>}
+      {line.size && !sizes.includes(line.size) && <option value={line.size}>{line.size}</option>}
+      {sizes.map((size) => {
+        const available = candidates.some((v) => v.size === size && (preorder || (stock > 0 && v.stock > 0)));
+        return <option key={size} value={size} disabled={!available && size !== line.size}>{size}{!available ? " — Sold out" : ""}</option>;
+      })}
+    </select></label> : line.size && <span>Size {line.size}</span>}
+    {line.color && <span> · {line.color}</span>}
+    {message && <div role="status">{message}</div>}
+  </div>;
 }
