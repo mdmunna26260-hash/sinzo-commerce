@@ -205,12 +205,12 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
               <img
                 src={imgSrc(im.url, 200) || im.url}
                 srcSet={imgSrcSet(im.url, THUMB_WIDTHS)}
-                sizes="(max-width: 899px) 25vw, 56px"
+                sizes="(max-width: 899px) 29vw, 56px"
                 alt=""
                 loading={Math.abs(i - active) <= 1 ? "eager" : "lazy"}
                 decoding="async"
-                width={56}
-                height={70}
+                width={100}
+                height={100}
                 draggable={false}
               />
             </button>
