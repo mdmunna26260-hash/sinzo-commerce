@@ -24,10 +24,8 @@ export async function mailFrom() {
   return { brand, fromAddr, url: storeUrl(s) };
 }
 
-/** Send the admin password-reset email. Returns { ok, devPreviewUrl?, error? }.
- *  In local dev where SMTP is unconfigured we still return devPreviewUrl so the
- *  admin can complete the flow without spinning up a mail server. */
-export async function sendAdminResetEmail(to: string, token: string): Promise<{ ok: boolean; devPreviewUrl?: string; error?: string; transport?: boolean }> {
+/** Send the admin password-reset email; never expose reset links in an API response. */
+export async function sendAdminResetEmail(to: string, token: string): Promise<{ ok: boolean; error?: string; transport?: boolean }> {
   const { brand, fromAddr, url } = await mailFrom();
   const resetUrl = `${url.replace(/\/$/, "")}/admin/reset?token=${encodeURIComponent(token)}`;
   const subject = `[${brand}] Reset your admin password`;
@@ -45,8 +43,8 @@ export async function sendAdminResetEmail(to: string, token: string): Promise<{ 
 
   const transport = await adminTransport();
   if (!transport) {
-    // SMTP not configured — surface a dev preview link so the flow is still usable.
-    return { ok: true, devPreviewUrl: resetUrl, transport: false };
+    // Never expose an unauthenticated reset link, including in preview environments.
+    return { ok: false, transport: false, error: "SMTP not configured" };
   }
   try {
     await transport.sendMail({

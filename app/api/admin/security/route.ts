@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import QRCode from "qrcode";
+import bcrypt from "bcryptjs";
+import { ALLOW_URL_TOKEN } from "@/lib/session-token";
+import { getClientIp } from "@/lib/ua";
 import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/admin-guard";
-import { logAudit, createToken, sessionCookie } from "@/lib/auth";
+import { logAudit, createToken, sessionCookie, rateLimit } from "@/lib/auth";
 import { newSecret, verifyTotp, otpauthUrl, newRecoveryCodes, hashRecoveryCode } from "@/lib/totp";
 import { logApp } from "@/lib/logs";
 
@@ -43,7 +46,17 @@ export async function POST(req: Request) {
   const me = await db.user.findUnique({ where: { id: g.user.id } });
   if (!me) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
+  if (["enable", "disable", "recovery"].includes(action)) {
+    if (!rateLimit(`security-change:${me.id}:${getClientIp(req)}`, 10, 10 * 60 * 1000)) {
+      return NextResponse.json({ error: "Too many attempts. Try again later." }, { status: 429 });
+    }
+    if (typeof b.password !== "string" || !(await bcrypt.compare(b.password, me.password))) {
+      return NextResponse.json({ error: "Current password is required." }, { status: 403 });
+    }
+  }
+
   if (action === "setup") {
+    if (me.twoFactorEnabled) return NextResponse.json({ error: "2FA is already enabled. Turn it off first." }, { status: 409 });
     const secret = newSecret();
     const url = otpauthUrl(secret, me.email, "SINZO Admin");
     const qr = await QRCode.toDataURL(url, { margin: 1, width: 220 });
@@ -52,13 +65,15 @@ export async function POST(req: Request) {
 
   if (action === "enable") {
     const secret = String(b.secret || "").replace(/\s/g, "");
-    if (!secret) return NextResponse.json({ error: "Start the setup again — the secret is missing." }, { status: 400 });
+    if (me.twoFactorEnabled) return NextResponse.json({ error: "2FA is already enabled. Turn it off first." }, { status: 409 });
+    if (!/^[A-Z2-7]{32}$/.test(secret)) return NextResponse.json({ error: "Start the setup again — invalid secret." }, { status: 400 });
     if (!verifyTotp(secret, String(b.code || ""))) return NextResponse.json({ error: "Ei code ta milche na. Authenticator app er current code din." }, { status: 400 });
     const codes = newRecoveryCodes(6);
-    await db.user.update({
-      where: { id: me.id },
+    const enabled = await db.user.updateMany({
+      where: { id: me.id, twoFactorEnabled: false, password: me.password },
       data: { twoFactorSecret: secret, twoFactorEnabled: true, recoveryCodes: codes.map(hashRecoveryCode).join("\n") },
     });
+    if (!enabled.count) return NextResponse.json({ error: "Account changed. Try again." }, { status: 409 });
     await logAudit(me.email, "2FA_ENABLED");
     await logApp("WARN", "WEBHOOK", `2FA enabled for ${me.email}`);
     return NextResponse.json({ ok: true, codes, message: "2FA on ✓ — recovery codes save kore rakhun." });
@@ -74,7 +89,11 @@ export async function POST(req: Request) {
       okRecovery = me.recoveryCodes.split("\n").some((h) => h === want);
     }
     if (!okTotp && !okRecovery) return NextResponse.json({ error: "Code dorkar — 2FA off korte current code (ba recovery code) lagbe." }, { status: 400 });
-    await db.user.update({ where: { id: me.id }, data: { twoFactorEnabled: false, twoFactorSecret: null, recoveryCodes: null } });
+    const disabled = await db.user.updateMany({
+      where: { id: me.id, password: me.password, twoFactorEnabled: true, twoFactorSecret: me.twoFactorSecret, recoveryCodes: me.recoveryCodes },
+      data: { twoFactorEnabled: false, twoFactorSecret: null, recoveryCodes: null },
+    });
+    if (!disabled.count) return NextResponse.json({ error: "Account changed. Try again." }, { status: 409 });
     await logAudit(me.email, "2FA_DISABLED");
     return NextResponse.json({ ok: true, message: "2FA off kora hoyeche." });
   }
@@ -83,7 +102,11 @@ export async function POST(req: Request) {
     if (!me.twoFactorEnabled) return NextResponse.json({ error: "2FA on koren age." }, { status: 400 });
     if (!verifyTotp(me.twoFactorSecret || "", String(b.code || ""))) return NextResponse.json({ error: "Current authenticator code din." }, { status: 400 });
     const codes = newRecoveryCodes(6);
-    await db.user.update({ where: { id: me.id }, data: { recoveryCodes: codes.map(hashRecoveryCode).join("\n") } });
+    const regenerated = await db.user.updateMany({
+      where: { id: me.id, password: me.password, twoFactorEnabled: true, twoFactorSecret: me.twoFactorSecret, recoveryCodes: me.recoveryCodes },
+      data: { recoveryCodes: codes.map(hashRecoveryCode).join("\n") },
+    });
+    if (!regenerated.count) return NextResponse.json({ error: "Account changed. Try again." }, { status: 409 });
     await logAudit(me.email, "2FA_RECOVERY_REGENERATED");
     return NextResponse.json({ ok: true, codes, message: "Notun recovery codes — purogulo ar kaj korbe na." });
   }
@@ -94,7 +117,7 @@ export async function POST(req: Request) {
     const updated = await db.user.update({ where: { id: me.id }, data: { sessionVersion: { increment: 1 } } });
     const token = createToken({ id: updated.id, email: updated.email, name: updated.name, role: updated.role, sv: updated.sessionVersion });
     await logAudit(me.email, "LOGOUT_ALL", `sessionVersion → ${updated.sessionVersion}`);
-    const res = NextResponse.json({ ok: true, message: "Sob device theke logout hoye gelo — ei browser ta active rakhlam.", sessionVersion: updated.sessionVersion, token });
+    const res = NextResponse.json({ ok: true, message: "Sob device theke logout hoye gelo — ei browser ta active rakhlam.", sessionVersion: updated.sessionVersion, ...(ALLOW_URL_TOKEN ? { token } : {}) });
     const c = sessionCookie(token);
     (res.cookies as any).set(c.name, c.value, c);
     return res;

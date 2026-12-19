@@ -23,19 +23,11 @@ export async function POST(req: Request) {
       // Still respond success to avoid email enumeration
       return NextResponse.json({ ok: true });
     }
-    /* Per-email cap. This used to call rateLimit() and throw the result away, so the
-       cap did nothing at all: only the per-IP limit above applied, and an attacker
-       rotating source addresses could request unlimited admin password resets. Every
-       request overwrites resetToken (killing any link the real admin is mid-way
-       through) and sends another email — a mailbox flood plus a reset-link DoS.
-
-       Peek here, and consume only when an email is actually queued, so the counter
-       tracks deliveries rather than guesses. */
+    // Count all valid email addresses alike so cap behaviour does not reveal whether
+    // an account exists. This remains process-local until a shared limiter is deployed.
     const emailCapKey = "reset-em:" + lowerEmail;
-    if (!rateLimitPeek(emailCapKey, 3, 15 * 60 * 1000)) {
-      // Still answer ok: a 429 here would confirm the address belongs to an admin.
-      return NextResponse.json({ ok: true });
-    }
+    if (!rateLimitPeek(emailCapKey, 3, 15 * 60 * 1000)) return NextResponse.json({ ok: true });
+    rateLimitHit(emailCapKey, 15 * 60 * 1000);
 
     // Find active admin user (case-insensitive)
     let user = await db.user.findFirst({ where: { email: lowerEmail, active: true } });
@@ -48,9 +40,6 @@ export async function POST(req: Request) {
     const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
     const start = Date.now();
 
-    let devPreviewUrl: string | undefined;
-    let transport = false;
-
     if (user) {
       // Generate a 32-byte cryptographically random token. We sha256-hash it before
       // storing — the raw token is what goes out by email; the DB only holds the
@@ -62,16 +51,15 @@ export async function POST(req: Request) {
         where: { id: user.id },
         data: { resetToken: hash, resetTokenExpires: expires },
       });
-      const res = await sendAdminResetEmail(user.email, raw);
-      if (res.ok) {
-        devPreviewUrl = res.devPreviewUrl;
-        transport = !!res.transport;
+      const res = await sendAdminResetEmail(user.email, raw).catch(() => ({ ok: false }));
+      if (!res.ok) {
+        // Only clear this request's token; a newer reset request must not be cancelled.
+        await db.user.updateMany({ where: { id: user.id, resetToken: hash }, data: { resetToken: null, resetTokenExpires: null } });
       }
-      rateLimitHit(emailCapKey, 15 * 60 * 1000);
     }
 
     await wait(Math.max(0, 600 - (Date.now() - start)));
-    return NextResponse.json({ ok: true, devPreviewUrl, transportConfigured: transport });
+    return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ ok: true }); // never leak error details
   }

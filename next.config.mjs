@@ -6,9 +6,9 @@ const IS_PROD = process.env.NODE_ENV === "production";
  * CSP — Content-Security-Policy
  * The storefront renders inline <script> for the theme bootstrap + JSON-LD, so
  * script-src needs 'unsafe-inline' today (moving those to nonces is a separate
- * refactor). Even so, this policy blocks the practical XSS escalation path:
- * loading an attacker's script from an external host, inline event handlers in
- * injected HTML, <object>/<embed>, form posts to a phisher, and clickjacking.
+ * refactor). This limits some external resources, objects and framing when enforced,
+ * but unsafe-inline permits inline scripts and event handlers. It is not a complete
+ * XSS defense; a nonce-based policy requires a separate tested refactor.
  *
  * Ship it dark: the header is sent as Content-Security-Policy-Report-Only until
  * you've watched it for a few days in Admin → Tracking, then set CSP_ENFORCE=1.

@@ -14,6 +14,7 @@ export default function SecurityClient({ initial, logins }: { initial: { enabled
   const [enabled, setEnabled] = useState(initial.enabled);
   const [setup, setSetup] = useState<{ secret: string; qr: string; otpauth: string } | null>(null);
   const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
@@ -36,25 +37,25 @@ export default function SecurityClient({ initial, logins }: { initial: { enabled
 
   const enable = async () => {
     if (!setup) return;
-    const { ok, j } = await post("enable", { secret: setup.secret, code });
+    const { ok, j } = await post("enable", { secret: setup.secret, code, password });
     if (!ok) { setMsg({ text: j.error || "Could not verify that code", ok: false }); return; }
-    setEnabled(true); setCodes(j.codes || []); setSetup(null); setCode("");
+    setEnabled(true); setCodes(j.codes || []); setSetup(null); setCode(""); setPassword("");
     setMsg({ text: j.message, ok: true });
   };
 
   const disable = async () => {
     if (!code) { setMsg({ text: "Disable korte current authenticator code din.", ok: false }); return; }
-    const { ok, j } = await post("disable", { code });
+    const { ok, j } = await post("disable", { code, password });
     if (!ok) { setMsg({ text: j.error || "Failed", ok: false }); return; }
-    setEnabled(false); setCodes(null); setCode("");
+    setEnabled(false); setCodes(null); setCode(""); setPassword("");
     setMsg({ text: j.message, ok: true });
   };
 
   const regen = async () => {
     if (!code) { setMsg({ text: "Recovery code banate current authenticator code din.", ok: false }); return; }
-    const { ok, j } = await post("recovery", { code });
+    const { ok, j } = await post("recovery", { code, password });
     if (!ok) { setMsg({ text: j.error || "Failed", ok: false }); return; }
-    setCodes(j.codes || []); setCode("");
+    setCodes(j.codes || []); setCode(""); setPassword("");
     setMsg({ text: j.message, ok: true });
   };
 
@@ -66,6 +67,7 @@ export default function SecurityClient({ initial, logins }: { initial: { enabled
       document.cookie = `sz_session_fb=${j.token}; path=/; max-age=604800; SameSite=Lax`;
       try { localStorage.setItem("sz_admin_token", j.token); } catch {}
     }
+    else { try { localStorage.removeItem("sz_admin_token"); } catch {} document.cookie = "sz_session_fb=; path=/; max-age=0"; }
     setVersion(j.sessionVersion);
     setMsg({ text: j.message, ok: true });
   };
@@ -81,6 +83,10 @@ export default function SecurityClient({ initial, logins }: { initial: { enabled
             <span className={"risk-badge " + (enabled ? "risk-LOW" : "risk-HIGH")}>{enabled ? "ON" : "OFF"}</span>
           </div>
           <div className="acard-b">
+            {(enabled || setup) && <div className="af" style={{ maxWidth: 260, marginBottom: 12 }}>
+              <label>Current admin password (security changes)</label>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+            </div>}
             {!enabled && !setup && (
               <>
                 <p style={{ fontSize: 13.5, color: "var(--muted)", marginTop: 0 }}>

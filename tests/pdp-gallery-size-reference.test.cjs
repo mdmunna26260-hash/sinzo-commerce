@@ -6,9 +6,10 @@ const product = fs.readFileSync('app/products/[slug]/client.tsx', 'utf8');
 const guide = fs.readFileSync('components/size-recommender.tsx', 'utf8');
 const css = fs.readFileSync('app/globals.css', 'utf8');
 
-test('mobile gallery uses actual photos, dynamic count, colour and existing interaction', () => {
+test('mobile gallery uses actual photos, colour and existing interaction without overlay controls', () => {
   assert.match(gallery, /images\.map\(\(im, i\)/);
-  assert.match(gallery, /\{active \+ 1\} \/ \{N\}/);
+  assert.doesNotMatch(gallery, /mgal-slide-counter|mgal-expand/);
+  assert.doesNotMatch(product, /className="gal-zoom"|className="lb-count"/);
   assert.match(gallery, /colorLabel &&/);
   assert.match(gallery, /onTouchMove=\{onTouchMove\}/);
   assert.match(gallery, /onOpenOriginal\(active\)/);
@@ -58,4 +59,14 @@ test('size guide displays numeric and letter estimates but applies the actual st
   assert.match(guide, /<small>Letter<\/small><strong>\{result\.alphaSize \|\| "—"\}<\/strong>/);
   assert.match(guide, /Product size: \{result\.size\}/);
   assert.match(guide, /result\.status === "ok" && \(stockMap\[result\.size\] \|\| 0\) > 0\) onApply\(result\.size\)/);
+});
+
+
+test('main images open from click or keyboard and suppress clicks following gestures', () => {
+  for (const source of [gallery, product]) {
+    assert.match(source, /shouldBlockGalleryClick\(/);
+    assert.match(source, /galleryClickBlockedUntil\(!!/);
+    assert.match(source, /e\.key === "Enter" \|\| e\.key === " "/);
+    assert.match(source, /role=\{[^\n]*"button"/);
+  }
 });

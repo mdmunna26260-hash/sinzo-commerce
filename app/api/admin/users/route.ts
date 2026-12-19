@@ -1,3 +1,4 @@
+import { validAdminPassword, ADMIN_PASSWORD_ERROR } from "@/lib/admin-password";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
   if ("res" in g) return g.res;
   const b = await req.json();
   if (!b.email || !b.password || !ROLES.includes(b.role)) return NextResponse.json({ error: "Email, password and valid role required" }, { status: 400 });
-  if (String(b.password).length < 6) return NextResponse.json({ error: "Password too short (min 6)" }, { status: 400 });
+  if (!validAdminPassword(b.password)) return NextResponse.json({ error: ADMIN_PASSWORD_ERROR }, { status: 400 });
   try {
     const u = await db.user.create({ data: { email: String(b.email).toLowerCase().trim(), password: await bcrypt.hash(b.password, 10), name: b.name || b.email, role: b.role } });
     await logAudit(g.user.email, "USER_CREATED", `${u.email} (${u.role})`);
