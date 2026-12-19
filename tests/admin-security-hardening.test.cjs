@@ -127,3 +127,25 @@ test('admin guard rejects cross-origin mutations before accessing authentication
   assert.equal(denied.res.status, 403);
   assert.equal(accessed, false);
 });
+
+test('admin origin check accepts the canonical external origin behind an internal proxy URL', () => {
+  const { isSafeAdminRequest: safe } = loader({}, { NODE_ENV: 'production' })('lib/admin-request.ts');
+  const proxied = (origin, extra = {}) => new Request('http://0.0.0.0:3000/api/admin/products', { method: 'POST', headers: { origin, ...extra } });
+  assert.equal(safe(proxied('https://sinzooffcial.com', { 'sec-fetch-site': 'same-origin' })), true);
+  assert.equal(safe(proxied('https://sinzooffcial.com', { 'sec-fetch-site': 'cross-site' })), false);
+  assert.equal(safe(proxied('https://sinzooffcial.com.evil.example')), false);
+  assert.equal(safe(proxied('http://sinzooffcial.com')), false);
+  assert.equal(safe(proxied('https://sinzooffcial.com:444')), false);
+  assert.equal(safe(proxied('https://sinzooffcial.com/path')), false);
+  assert.equal(safe(proxied('https://user@sinzooffcial.com')), false);
+  assert.equal(safe(proxied('https://attacker.example', { host: 'attacker.example', 'x-forwarded-host': 'attacker.example', 'x-forwarded-proto': 'https' })), false);
+});
+
+test('only explicitly configured external and Vercel deployment origins are trusted', () => {
+  const { isSafeAdminRequest: safe } = loader({}, { NODE_ENV: 'test', NEXT_PUBLIC_SITE_URL: 'https://shop.example', ADMIN_ALLOWED_ORIGINS: 'https://preview.example, https://staging.example', VERCEL_URL: 'specific-project.vercel.app' })('lib/admin-request.ts');
+  const proxied = origin => new Request('http://localhost:3000/api/admin/products', { method: 'POST', headers: { origin } });
+  for (const origin of ['https://shop.example', 'https://preview.example', 'https://staging.example', 'https://specific-project.vercel.app']) assert.equal(safe(proxied(origin)), true, origin);
+  for (const origin of ['https://evil.example', 'https://other-project.vercel.app', 'https://preview.example.evil.test', 'null']) assert.equal(safe(proxied(origin)), false, origin);
+  const badConfig = loader({}, { NODE_ENV: 'test', VERCEL_URL: 'attacker.example/path' })('lib/admin-request.ts');
+  assert.equal(badConfig.isSafeAdminRequest(proxied('https://attacker.example')), false);
+});
