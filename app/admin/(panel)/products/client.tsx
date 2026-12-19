@@ -1,6 +1,6 @@
 "use client";
 import { afetch, withToken } from "@/lib/afetch";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { appendSizePreset, productEditorPayload } from "@/lib/product-editor";
 import { parseProductInput } from "@/lib/product-input";
 import { useRouter } from "next/navigation";
@@ -115,8 +115,13 @@ export default function ProductsClient({ initial, categories, initialCreate = fa
 
   const [items, setItems] = useState<P[]>(initial);
   const [dragId, setDragId] = useState<number | null>(null);
+  const [touchTarget, setTouchTarget] = useState<number | null>(null);
+  const touchDrag = useRef<{ id: number; pointerId: number; startY: number; x: number; y: number; target: number | null; active: boolean; frame: number | null } | null>(null);
+  const mobileList = useRef<HTMLUListElement>(null);
+  useEffect(() => () => { if (touchDrag.current?.frame != null) cancelAnimationFrame(touchDrag.current.frame); }, []);
   useEffect(() => { setItems(initial); }, [initial]);
   const list = useMemo(() => items.filter((p) => !q || (p.title + p.sku + p.tags).toLowerCase().includes(q.toLowerCase())), [items, q]);
+  const positions = useMemo(() => new Map(items.map((item, index) => [item.id, index])), [items]);
 
   const persistOrder = async (next: P[]) => {
     if (!lock()) return;
@@ -124,8 +129,8 @@ export default function ProductsClient({ initial, categories, initialCreate = fa
     try {
       const r = await afetch("/api/admin/products/reorder", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: next.map((p) => p.id) }) });
       if (r.ok) { setMsg("✓ Order saved — homepage/listing-e dekhabe"); router.refresh(); }
-      else { const j = await r.json(); setMsg(j.error || "Reorder failed"); }
-    } catch { setMsg("Network error"); }
+      else { const j = await r.json(); setItems(items); setMsg(j.error || "Reorder failed"); }
+    } catch { setItems(items); setMsg("Network error — could not confirm the order. Refresh and retry."); }
     finally { unlock(); }
   };
   const move = (fromId: number | null, toId: number) => {
@@ -145,6 +150,50 @@ export default function ProductsClient({ initial, categories, initialCreate = fa
     const next = [...items];
     [next[i], next[j]] = [next[j], next[i]];
     persistOrder(next);
+  };
+
+  // Pointer capture belongs only to the grip, so normal page swipes and buttons
+  // remain untouched. Dropping calls the same persistence path as desktop.
+  const touchStart = (event: ReactPointerEvent<HTMLButtonElement>, id: number) => {
+    if (q || busy || event.button !== 0 || touchDrag.current) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    touchDrag.current = { id, pointerId: event.pointerId, startY: event.clientY, x: event.clientX, y: event.clientY, target: null, active: false, frame: null };
+  };
+  const touchTargetAt = (x: number, y: number): number | null => {
+    const node = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-product-reorder-id]");
+    if (!node || !mobileList.current?.contains(node)) return null;
+    const id = Number(node.dataset.productReorderId);
+    return Number.isFinite(id) ? id : null;
+  };
+  const touchMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = touchDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag.x = event.clientX; drag.y = event.clientY;
+    if (!drag.active && Math.abs(drag.y - drag.startY) >= 8) {
+      drag.active = true;
+      setDragId(drag.id);
+    }
+    if (!drag.active || drag.frame !== null) return;
+    const update = () => {
+      const current = touchDrag.current;
+      if (!current || !current.active) return;
+      const edge = 80;
+      if (current.y < edge) window.scrollBy(0, -12);
+      else if (current.y > window.innerHeight - edge) window.scrollBy(0, 12);
+      current.target = touchTargetAt(current.x, current.y);
+      setTouchTarget(current.target);
+      current.frame = requestAnimationFrame(update);
+    };
+    drag.frame = requestAnimationFrame(update);
+  };
+  const touchEnd = (event: ReactPointerEvent<HTMLButtonElement>, cancelled = false) => {
+    const drag = touchDrag.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.frame !== null) cancelAnimationFrame(drag.frame);
+    touchDrag.current = null;
+    setDragId(null); setTouchTarget(null);
+    const target = cancelled ? null : touchTargetAt(event.clientX, event.clientY);
+    if (!cancelled && drag.active && target !== null) move(drag.id, target);
   };
 
   const openNew = () => { if (mutation.current) return; setSlugTouched(false); beginEditor({ ...EMPTY, images: [], variants: [], comboTiers: [] }); loadColorGroups(); };
@@ -292,8 +341,8 @@ export default function ProductsClient({ initial, categories, initialCreate = fa
       {msg && !edit && <div className="noti" role="status">{msg}</div>}
       <input className="asearch" style={{ marginBottom: 14 }} placeholder="Search products…" value={q} onChange={(e) => setQ(e.target.value)} />
 
-      <div style={{ fontSize: 12.5, color: "var(--muted)", margin: "0 0 10px" }}>⠿ handle dhore drag korun — order change hole automatic save hoy ar homepage/listing-e sei order dekhabe</div>
-      <div className="acard">
+      <div className="product-order-hint"><span className="product-order-hint-icon" aria-hidden="true">↕</span><span><b>Product order</b><span>Drag the handle or use the arrows. Changes save automatically.</span></span></div>
+      <div className="product-list-desktop acard">
         <div className="tbl-scroll">
           <table className="tbl">
             <thead><tr><th style={{ width: 60 }}>⠿ Order</th><th></th><th>Product</th><th>SKU</th><th>Price</th><th>Stock</th><th>Variants</th><th>Status</th><th>Views</th><th></th></tr></thead>
@@ -331,6 +380,37 @@ export default function ProductsClient({ initial, categories, initialCreate = fa
           </table>
         </div>
       </div>
+
+      <section className="product-list-mobile" aria-label="Products">
+        <div className="product-mobile-heading"><span>PRODUCTS</span><span>{list.length} {list.length === 1 ? "item" : "items"}</span></div>
+        {q && <p className="product-mobile-filter-hint">Clear search to drag. Arrows move products one position in the full list.</p>}
+        <ul className="product-mobile-list" ref={mobileList}>
+          {list.length === 0 && <li className="product-mobile-empty">No products found.</li>}
+          {list.map((p) => {
+            const position = positions.get(p.id) ?? -1;
+            return <li className={"product-mobile-card" + (dragId === p.id ? " is-dragging" : "") + (touchTarget === p.id && dragId !== p.id ? " is-drop-target" : "")} key={p.id} data-product-reorder-id={p.id}>
+              <div className="product-mobile-main">
+                <div className="product-mobile-photo">{p.image ? <img src={p.image} alt="" /> : <span aria-hidden="true">▧</span>}</div>
+                <div className="product-mobile-info">
+                  <div className="product-mobile-category">{p.categoryName || "Uncategorized"}{p.featured && <span> · ★ Featured</span>}</div>
+                  <div className="product-mobile-title">{p.title}</div>
+                  <div className="product-mobile-meta"><strong>৳{p.price.toLocaleString("en-IN")}</strong>{p.comparePrice ? <s>৳{p.comparePrice.toLocaleString("en-IN")}</s> : null}<span className={p.stock <= p.lowStock ? "is-low" : ""}>Stock {p.stock}</span><span className={"pill " + p.status}>{p.status}</span></div>
+                  <div className="product-mobile-details">SKU {p.sku || "—"} · {p.variants.length} variants · {p.views} views</div>
+                </div>
+                <button type="button" className="product-mobile-grip" aria-label={"Drag to reorder " + p.title} title={q ? "Clear search to drag" : "Drag to reorder"} disabled={!!q || busy}
+                  onPointerDown={(event) => touchStart(event, p.id)} onPointerMove={touchMove} onPointerUp={(event) => touchEnd(event)} onPointerCancel={(event) => touchEnd(event, true)} onLostPointerCapture={(event) => touchEnd(event, true)}><span aria-hidden="true">⠿</span></button>
+              </div>
+              <div className="product-mobile-actions">
+                <button type="button" className="product-mobile-edit" disabled={busy} onClick={() => openEdit(p)}>Edit product</button>
+                <button type="button" className="product-mobile-icon" aria-label={"Move " + p.title + " up"} title="Move up" onClick={() => moveBy(p.id, -1)} disabled={busy || position === 0}>↑</button>
+                <button type="button" className="product-mobile-icon" aria-label={"Move " + p.title + " down"} title="Move down" onClick={() => moveBy(p.id, 1)} disabled={busy || position === items.length - 1}>↓</button>
+                <button type="button" className="product-mobile-icon" aria-label={"Duplicate " + p.title} title="Duplicate product" disabled={busy} onClick={() => duplicate(p)}>⧉</button>
+                <button type="button" className="product-mobile-icon is-danger" aria-label={"Delete " + p.title} title="Delete product" disabled={busy} onClick={() => del(p)}>×</button>
+              </div>
+            </li>;
+          })}
+        </ul>
+      </section>
 
       {edit && (
         <div className="modal-bg product-editor-bg" onClick={closeEditor}>
