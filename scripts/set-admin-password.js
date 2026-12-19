@@ -39,8 +39,8 @@ const pass = process.argv[2] || process.env.ADMIN_NEW_PASS || "";
       process.exitCode = 2;
       return;
     }
-    if (pass.length < 10) {
-      console.error(`refusing: password is ${pass.length} chars — 10 minimum (the panel is publicly reachable).`);
+    if (pass.length < 12 || Buffer.byteLength(pass, "utf8") > 72) {
+      console.error("refusing: password must be at least 12 characters and at most 72 UTF-8 bytes.");
       process.exitCode = 2;
       return;
     }
@@ -54,7 +54,7 @@ const pass = process.argv[2] || process.env.ADMIN_NEW_PASS || "";
       existing = all.find((u) => u.email.toLowerCase() === email) || null;
     }
     if (existing) {
-      await prisma.user.update({ where: { id: existing.id }, data: { password: hash, active: true } });
+      await prisma.user.update({ where: { id: existing.id }, data: { password: hash, active: true, resetToken: null, resetTokenExpires: null, sessionVersion: { increment: 1 } } });
       console.log(`[set-admin-password] updated password for ${existing.email} (role ${existing.role}, id ${existing.id}).`);
     } else {
       const u = await prisma.user.create({

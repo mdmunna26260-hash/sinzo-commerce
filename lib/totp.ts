@@ -47,7 +47,7 @@ export function codeFor(secret: string, step = Math.floor(Date.now() / 30000)): 
 /** One step either side, so a slightly-off phone clock still works. */
 export function verifyTotp(secret: string, token: string, window = 1): boolean {
   const t = String(token || "").replace(/\D/g, "");
-  if (t.length !== 6) return false;
+  if (!secret || base32Decode(secret).length === 0 || t.length !== 6) return false;
   const now = Math.floor(Date.now() / 30000);
   for (let i = -window; i <= window; i++) {
     const want = codeFor(secret, now + i);

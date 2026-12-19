@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/auth";
 import { getClientIp } from "@/lib/ua";
+import { validAdminPassword, ADMIN_PASSWORD_ERROR } from "@/lib/admin-password";
 
 export const dynamic = "force-dynamic";
 
@@ -20,29 +21,17 @@ export async function POST(req: Request) {
     const { token, newPassword } = await req.json();
     const raw = String(token || "").trim();
     const pwd = String(newPassword || "");
-    if (raw.length < 20 || pwd.length < 4) {
-      return NextResponse.json({ error: "Password must be at least 4 characters." }, { status: 400 });
-    }
+    if (!validAdminPassword(pwd)) return NextResponse.json({ error: ADMIN_PASSWORD_ERROR }, { status: 400 });
+    if (raw.length < 20) return NextResponse.json({ error: "This reset link is invalid or has expired." }, { status: 400 });
     const hash = crypto.createHash("sha256").update(raw).digest("hex");
 
-    // Look up user by hashed token, must not be expired
-    const user = await db.user.findFirst({
-      where: { resetToken: hash, active: true },
-    });
-    if (!user || !user.resetTokenExpires || new Date(user.resetTokenExpires).getTime() < Date.now()) {
-      return NextResponse.json({ error: "This reset link is invalid or has expired." }, { status: 400 });
-    }
-
     const bcryptHash = await bcrypt.hash(pwd, 10);
-    await db.user.update({
-      where: { id: user.id },
-      data: {
-        password: bcryptHash,
-        resetToken: null,
-        resetTokenExpires: null,
-        sessionVersion: { increment: 1 }, // invalidate all existing sessions
-      },
+    // Conditional update atomically claims the token even if two requests race.
+    const updated = await db.user.updateMany({
+      where: { resetToken: hash, active: true, resetTokenExpires: { gt: new Date() } },
+      data: { password: bcryptHash, resetToken: null, resetTokenExpires: null, sessionVersion: { increment: 1 } },
     });
+    if (updated.count !== 1) return NextResponse.json({ error: "This reset link is invalid or has expired." }, { status: 400 });
 
     return NextResponse.json({ ok: true });
   } catch {

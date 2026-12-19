@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { imgSrc, imgSrcSet, PDP_WIDTHS, PDP_SIZES, PDP_SRC_WIDTH, THUMB_WIDTHS } from "./img-src";
 import { warmImage } from "./img-warm";
+import { galleryClickBlockedUntil, shouldBlockGalleryClick } from "@/lib/gallery-tap";
 
 type Img = { url: string; alt: string };
 
@@ -21,6 +22,7 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
   const N = images.length;
   const trackRef = useRef<HTMLDivElement>(null);
   const drag = useRef({ startX: 0, startY: 0, dx: 0, locked: false as false | "x" | "y", t0: 0 });
+  const blockClickUntil = useRef(0);
   const [dragDx, setDragDx] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [loaded, setLoaded] = useState<Record<number, boolean>>({});
@@ -73,6 +75,7 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
 
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
+    blockClickUntil.current = 0;
     drag.current = { startX: t.clientX, startY: t.clientY, dx: 0, locked: false, t0: Date.now() };
     setDragging(true);
     const el = trackRef.current;
@@ -84,7 +87,7 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
 
   const onTouchMove = (e: React.TouchEvent) => {
     const d = drag.current;
-    if (!d.startX) return;
+    if (!d.t0) return;
     const t = e.touches[0];
     const dx = t.clientX - d.startX;
     const dy = t.clientY - d.startY;
@@ -103,14 +106,13 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
     if (el) el.style.transform = `translate3d(calc(-${active * W}% + ${offset}px),0,0)`;
   };
 
-  const onTouchEnd = () => {
+  const onTouchEnd = (e: React.TouchEvent) => {
     const d = drag.current;
+    const cancelled = e.type === "touchcancel";
+    blockClickUntil.current = galleryClickBlockedUntil(!!d.locked, cancelled, Date.now());
     setDragging(false);
-    /* tap on the photo does NOTHING now — the full-size view opens ONLY from the
-       .mgal-expand button (top-right corner). A tap used to open the original, which
-       made every accidental tap jump into the lightbox. */
     drag.current = { startX: 0, startY: 0, dx: 0, locked: false, t0: 0 };
-    if (d.locked === "x" && d.dx) {
+    if (!cancelled && d.locked === "x" && d.dx) {
       const dt = Math.max(1, Date.now() - d.t0);
       const velocity = d.dx / dt; // px/ms
       const threshold = 60; // px, or fast flick
@@ -140,12 +142,17 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
     );
   }
 
-  // counter animates via CSS; container has fixed aspect-ratio → no height jump
+  // The image itself opens the original; thumbnails remain separate controls.
   return (
     <div className="mgal" aria-roledescription="carousel" aria-label={`${title} images`}>
       <div
         className="mgal-viewport"
         data-vt-hero
+        role={onOpenOriginal ? "button" : undefined}
+        tabIndex={onOpenOriginal ? 0 : undefined}
+        aria-label={onOpenOriginal ? `Expand ${title} image` : undefined}
+        onClick={() => { if (!shouldBlockGalleryClick(blockClickUntil.current, Date.now())) onOpenOriginal?.(active); }}
+        onKeyDown={(e) => { if (onOpenOriginal && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpenOriginal(active); } }}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
@@ -176,18 +183,6 @@ export default function MobileGallery({ images, title, active, onIndexChange, on
           ))}
         </div>
         {colorLabel && <span className="mgal-color-tag">{colorLabel}</span>}
-        {N > 1 && <span className="mgal-slide-counter" aria-label={`Image ${active + 1} of ${N}`}>{active + 1} / {N}</span>}
-        {/* "View original image" — same full-size photo the PC gallery/lightbox shows */}
-        {onOpenOriginal && (
-          <button
-            className="mgal-expand"
-            aria-label="View original image (full size)"
-            title="View original image"
-            onClick={() => onOpenOriginal(active)}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-          </button>
-        )}
       </div>
 
       {/* thumbnail strip — tap to jump, active highlighted, auto-centred */}

@@ -1,3 +1,4 @@
+import { validAdminPassword, ADMIN_PASSWORD_ERROR } from "@/lib/admin-password";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
@@ -71,7 +72,7 @@ export async function PUT(req: Request, props: Ctx) {
 
   if (b.name) data.name = String(b.name).slice(0, 80);
   if (b.password) {
-    if (String(b.password).length < 6) return NextResponse.json({ error: "Password too short" }, { status: 400 });
+    if (!validAdminPassword(b.password)) return NextResponse.json({ error: ADMIN_PASSWORD_ERROR }, { status: 400 });
     data.password = await bcrypt.hash(b.password, 10);
   }
 

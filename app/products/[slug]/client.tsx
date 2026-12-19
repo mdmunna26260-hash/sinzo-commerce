@@ -1,6 +1,7 @@
 "use client";
 import { useOpenCartDrawer } from "@/components/cart-drawer";
 import SizeRecommender from "@/components/size-recommender";
+import { galleryClickBlockedUntil, shouldBlockGalleryClick } from "@/lib/gallery-tap";
 import PdpWaitlist from "@/components/pdp-waitlist";
 import EstimatedDelivery from "@/components/estimated-delivery";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -112,17 +113,18 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
      Release: momentum decides slide to next/prev; short drag springs back.
      Slide-out → swap → slide-in from opposite side (260ms, premium easing). */
   const mainRef = useRef<HTMLDivElement>(null);
+  const blockMainClickUntil = useRef(0);
   const swipe = useRef({ x0: 0, y0: 0, dx: 0, locked: false as false | "x" | "y", t0: 0 });
 
   const onMainTouchStart = (e: React.TouchEvent) => {
-    if (N < 2) return;
     const t = e.touches[0];
+    blockMainClickUntil.current = 0;
     swipe.current = { x0: t.clientX, y0: t.clientY, dx: 0, locked: false, t0: Date.now() };
   };
 
   const onMainTouchMove = (e: React.TouchEvent) => {
     const sw = swipe.current;
-    if (!sw.x0 || N < 2) return;
+    if (!sw.t0) return;
     const t = e.touches[0];
     const dx = t.clientX - sw.x0;
     const dy = t.clientY - sw.y0;
@@ -134,7 +136,7 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
         if (el) el.style.transition = "none";
       }
     }
-    if (sw.locked !== "x") return;
+    if (sw.locked !== "x" || N < 2) return;
     sw.dx = dx;
     // rubber-band at first/last
     let off = dx;
@@ -143,14 +145,16 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
     if (el) el.style.transform = `translate3d(${off}px,0,0)`;
   };
 
-  const onMainTouchEnd = () => {
+  const onMainTouchEnd = (e: React.TouchEvent) => {
     const sw = swipe.current;
-    if (!sw.x0) return;
+    if (!sw.t0) return;
+    const cancelled = e.type === "touchcancel";
+    blockMainClickUntil.current = galleryClickBlockedUntil(!!sw.locked, cancelled, Date.now());
     const el = mainRef.current;
     const dt = Math.max(1, Date.now() - sw.t0);
     const vel = sw.dx / dt;
     let dir = 0;
-    if (sw.locked === "x") {
+    if (!cancelled && sw.locked === "x") {
       if (sw.dx < -55 || vel < -0.5) dir = 1;        // next
       else if (sw.dx > 55 || vel > 0.5) dir = -1;    // prev
     }
@@ -409,6 +413,11 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
             ref={mainRef}
             className={"pdp-main-img" + (N <= 1 ? " single" : "")}
             data-vt-hero
+            role={mainSrc ? "button" : undefined}
+            tabIndex={mainSrc ? 0 : undefined}
+            aria-label={mainSrc ? `Expand ${product.title} image` : undefined}
+            onClick={() => { if (mainSrc && !shouldBlockGalleryClick(blockMainClickUntil.current, Date.now())) { setLbIdx(img); setLbZoom(false); setLightbox(true); } }}
+            onKeyDown={(e) => { if (mainSrc && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setLbIdx(img); setLbZoom(false); setLightbox(true); } }}
             onTouchStart={onMainTouchStart}
             onTouchMove={onMainTouchMove}
             onTouchEnd={onMainTouchEnd}
@@ -435,11 +444,6 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
             ) : (
               <div className="noimg noimg-desktop"><div className="noimg-in"><span className="noimg-mark" aria-hidden>S</span><span>No photo yet</span></div></div>
             )}
-            {/* zoom — top right corner */}
-            <button className="gal-zoom" title="Zoom" aria-label="Zoom image"
-              onClick={() => { setLbIdx(img); setLbZoom(false); setLightbox(true); }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>
-            </button>
             {avail <= 0 && !preorder && <div className="soldout-overlay"><span>Sold Out</span></div>}
           </div>
 
@@ -690,7 +694,6 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M18 6 6 18M6 6l12 12"/></svg>
             </button>
           </div>
-          <div className="lb-count">{lbIdx + 1} / {N}</div>
           <img
             src={product.images[lbIdx]?.url || product.images[0]?.url}
             alt={product.images[lbIdx]?.alt || product.title}

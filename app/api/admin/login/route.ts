@@ -53,7 +53,11 @@ export async function POST(req: Request) {
     rateLimitReset(emailLockKey);
     /* Second factor: with 2FA on, the password alone does NOT log anyone in — it only proves
        the first factor and returns a 5-minute ticket for the code step. */
-    if (user.twoFactorEnabled && user.twoFactorSecret) {
+    if (user.twoFactorEnabled && !user.twoFactorSecret) {
+      await logAudit(user.email, "LOGIN_2FA_CONFIG_ERROR", undefined, ip);
+      return NextResponse.json({ error: "Two-factor authentication is unavailable. Contact the administrator." }, { status: 403 });
+    }
+    if (user.twoFactorEnabled) {
       await logAudit(user.email, "LOGIN_PASSWORD_OK_2FA_PENDING", undefined, ip);
       return NextResponse.json({ ok: false, needs2fa: true, ticket: sessionTicket(user.id, user.sessionVersion), email: user.email });
     }
