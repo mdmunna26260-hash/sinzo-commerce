@@ -16,6 +16,7 @@ export default function AdminLogin() {
   /* Cloudflare Turnstile (bot check on the password step). */
   const [tsSiteKey, setTsSiteKey] = useState("");
   const [tsToken, setTsToken] = useState("");
+  const [tsError, setTsError] = useState("");
   const tsRef = useRef<HTMLDivElement>(null);
   const tsWidgetId = useRef<string | null>(null);
 
@@ -32,27 +33,51 @@ export default function AdminLogin() {
   }, []);
 
   useEffect(() => {
-    if (!tsSiteKey || !tsRef.current) return;
+    if (!tsSiteKey || step !== "password" || !tsRef.current) return;
     const w = window as any;
+    let cancelled = false;
     const render = () => {
-      if (!tsRef.current || !w.turnstile) return;
+      if (cancelled || !tsRef.current || !w.turnstile) return;
       try {
         if (tsWidgetId.current) w.turnstile.remove(tsWidgetId.current);
         tsWidgetId.current = w.turnstile.render(tsRef.current, {
           sitekey: tsSiteKey,
-          callback: (t: string) => setTsToken(t),
+          callback: (t: string) => { setTsToken(t); setTsError(""); },
           "expired-callback": () => setTsToken(""),
-          "error-callback": () => setTsToken(""),
+          "error-callback": () => {
+            setTsToken("");
+            setTsError("Cloudflare verification failed. Refresh the page and try again.");
+          },
         });
-      } catch { /* widget render failure must not block login */ }
+        setTsError("");
+      } catch {
+        setTsToken("");
+        setTsError("Cloudflare verification could not start. Refresh the page and try again.");
+      }
     };
-    if (w.turnstile) { render(); return; }
-    const s = document.createElement("script");
-    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
-    s.async = true; s.defer = true;
-    s.onload = render;
-    document.head.appendChild(s);
-  }, [tsSiteKey]);
+    if (w.turnstile) render();
+    else {
+      const s = document.createElement("script");
+      s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+      s.async = true; s.defer = true;
+      s.onload = render;
+      s.onerror = () => {
+        if (!cancelled) {
+          setTsToken("");
+          setTsError("Cloudflare verification could not load. Check your connection and refresh.");
+        }
+      };
+      document.head.appendChild(s);
+    }
+    return () => {
+      cancelled = true;
+      if (tsWidgetId.current && w.turnstile) {
+        try { w.turnstile.remove(tsWidgetId.current); } catch {}
+      }
+      tsWidgetId.current = null;
+      setTsToken("");
+    };
+  }, [tsSiteKey, step]);
 
   useEffect(() => {
     try {
@@ -167,8 +192,9 @@ export default function AdminLogin() {
               </div>
             </div>
             {tsSiteKey && (
-              <div style={{ margin: "4px 0 10px", display: "flex", justifyContent: "center" }}>
+              <div style={{ margin: "4px 0 10px", display: "flex", flexDirection: "column", alignItems: "center" }}>
                 <div ref={tsRef} />
+                {tsError && <div role="alert" style={{ color: "#b3392f", fontSize: 12, marginTop: 8, textAlign: "center" }}>{tsError}</div>}
               </div>
             )}
             <button className="abtn primary" style={{ width: "100%", padding: 13, fontSize: 14 }} disabled={busy || (!!tsSiteKey && !tsToken)} type="submit">
