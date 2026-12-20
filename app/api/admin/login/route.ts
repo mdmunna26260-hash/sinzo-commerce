@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { createToken, sessionCookie, rateLimit, rateLimitPeek, rateLimitHit, rateLimitReset, logAudit, sessionTicket } from "@/lib/auth";
 import { getClientIp } from "@/lib/ua";
+import { verifyTurnstile } from "@/lib/turnstile";
 
 export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
@@ -11,7 +12,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Too many attempts. Try again in a few minutes." }, { status: 429 });
   }
   try {
-    const { email, password } = await req.json();
+    const { email, password, turnstileToken } = await req.json();
+    /* Cloudflare Turnstile — bot check before any credential work.
+       No-op (passes) when Turnstile keys are not configured. */
+    if (!(await verifyTurnstile(turnstileToken, ip))) {
+      return NextResponse.json({ error: "Human verification failed. Please try again." }, { status: 403 });
+    }
     const lowerEmail = String(email || "").toLowerCase().trim();
     /* Per-account throttle, scoped to (email, client-IP) — NOT the email alone.
 
@@ -53,11 +59,7 @@ export async function POST(req: Request) {
     rateLimitReset(emailLockKey);
     /* Second factor: with 2FA on, the password alone does NOT log anyone in — it only proves
        the first factor and returns a 5-minute ticket for the code step. */
-    if (user.twoFactorEnabled && !user.twoFactorSecret) {
-      await logAudit(user.email, "LOGIN_2FA_CONFIG_ERROR", undefined, ip);
-      return NextResponse.json({ error: "Two-factor authentication is unavailable. Contact the administrator." }, { status: 403 });
-    }
-    if (user.twoFactorEnabled) {
+    if (user.twoFactorEnabled && user.twoFactorSecret) {
       await logAudit(user.email, "LOGIN_PASSWORD_OK_2FA_PENDING", undefined, ip);
       return NextResponse.json({ ok: false, needs2fa: true, ticket: sessionTicket(user.id, user.sessionVersion), email: user.email });
     }

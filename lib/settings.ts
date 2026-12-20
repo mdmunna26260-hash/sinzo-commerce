@@ -39,7 +39,6 @@ export function publicSettings(s: SettingsMap) {
       estimateInside: s.shipping?.estimateInside, estimateOutside: s.shipping?.estimateOutside,
     },
     homepage: s.homepage, checkout, seo: s.seo,
-    spinWheel: { enabled: s.spinWheel?.enabled === true },
     combo: s.combo ? { enabled: s.combo.enabled !== false, deptTiers: s.combo.deptTiers || [] } : { enabled: true, deptTiers: [] },
     integrations: {
       metaPixelId: s.integrations?.metaPixelId || process.env.META_PIXEL_ID || "",
@@ -72,5 +71,7 @@ export function envFallback(s: SettingsMap): SettingsMap {
   out.integrations.tiktokPixelId = out.integrations.tiktokPixelId || process.env.TIKTOK_PIXEL_ID || "";
   out.integrations.tiktokAccessToken = out.integrations.tiktokAccessToken || process.env.TIKTOK_ACCESS_TOKEN || "";
   out.integrations.tiktokTestEventCode = out.integrations.tiktokTestEventCode || process.env.TIKTOK_TEST_EVENT_CODE || "";
+  out.integrations.turnstileSiteKey = out.integrations.turnstileSiteKey || process.env.TURNSTILE_SITE_KEY || "";
+  out.integrations.turnstileSecretKey = out.integrations.turnstileSecretKey || process.env.TURNSTILE_SECRET_KEY || "";
   return out;
 }

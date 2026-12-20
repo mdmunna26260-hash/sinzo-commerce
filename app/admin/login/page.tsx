@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { adminLoginDestination, adminSessionProbeUrl } from "@/lib/admin-login-destination";
 
 export default function AdminLogin() {
@@ -11,7 +11,48 @@ export default function AdminLogin() {
   const [show, setShow] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [forgotOk, setForgotOk] = useState<{ devPreviewUrl?: string; transportConfigured?: boolean } | null>(null);
   const [justReset, setJustReset] = useState(false);
+  /* Cloudflare Turnstile (bot check on the password step). */
+  const [tsSiteKey, setTsSiteKey] = useState("");
+  const [tsToken, setTsToken] = useState("");
+  const tsRef = useRef<HTMLDivElement>(null);
+  const tsWidgetId = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await fetch("/api/public-config", { cache: "no-store" });
+        const j = await r.json();
+        if (!cancelled && j?.turnstileSiteKey) setTsSiteKey(j.turnstileSiteKey);
+      } catch { /* Turnstile optional — login still works without it */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!tsSiteKey || !tsRef.current) return;
+    const w = window as any;
+    const render = () => {
+      if (!tsRef.current || !w.turnstile) return;
+      try {
+        if (tsWidgetId.current) w.turnstile.remove(tsWidgetId.current);
+        tsWidgetId.current = w.turnstile.render(tsRef.current, {
+          sitekey: tsSiteKey,
+          callback: (t: string) => setTsToken(t),
+          "expired-callback": () => setTsToken(""),
+          "error-callback": () => setTsToken(""),
+        });
+      } catch { /* widget render failure must not block login */ }
+    };
+    if (w.turnstile) { render(); return; }
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+    s.async = true; s.defer = true;
+    s.onload = render;
+    document.head.appendChild(s);
+  }, [tsSiteKey]);
 
   useEffect(() => {
     try {
@@ -46,7 +87,7 @@ export default function AdminLogin() {
 
   const submitForgot = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErr(""); setBusy(true);
+    setErr(""); setBusy(true); setForgotOk(null);
     const em = email.trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { setErr("Please enter a valid email."); setBusy(false); return; }
     try {
@@ -55,7 +96,7 @@ export default function AdminLogin() {
         body: JSON.stringify({ email: em }),
       });
       const j = await r.json();
-      if (r.ok && j.ok) { setStep("forgotSent"); setBusy(false); return; }
+      if (r.ok && j.ok) { setForgotOk(j); setStep("forgotSent"); setBusy(false); return; }
       setErr(j.error || "Could not send reset email.");
     } catch { setErr("Network error."); }
     setBusy(false);
@@ -76,7 +117,7 @@ export default function AdminLogin() {
       }
       const r = await fetch("/api/admin/login", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: email.trim(), password, turnstileToken: tsToken || undefined }),
       });
       const j = await r.json();
       if (j.needs2fa) {
@@ -125,11 +166,16 @@ export default function AdminLogin() {
                 </button>
               </div>
             </div>
-            <button className="abtn primary" style={{ width: "100%", padding: 13, fontSize: 14 }} disabled={busy} type="submit">
+            {tsSiteKey && (
+              <div style={{ margin: "4px 0 10px", display: "flex", justifyContent: "center" }}>
+                <div ref={tsRef} />
+              </div>
+            )}
+            <button className="abtn primary" style={{ width: "100%", padding: 13, fontSize: 14 }} disabled={busy || (!!tsSiteKey && !tsToken)} type="submit">
               {busy ? "Signing in…" : "Sign In"}
             </button>
             <div style={{ textAlign: "right", marginTop: 12 }}>
-              <button type="button" onClick={() => { setStep("forgot"); setErr(""); }}
+              <button type="button" onClick={() => { setStep("forgot"); setErr(""); setForgotOk(null); }}
                 style={{ background: "none", border: "none", color: "var(--ad-accent)", fontSize: 12.5, cursor: "pointer", padding: 4 }}>
                 Forgot password?
               </button>
@@ -150,7 +196,7 @@ export default function AdminLogin() {
               {busy ? "Sending…" : "Send reset link"}
             </button>
             <button type="button" className="abtn" style={{ width: "100%", marginTop: 8 }}
-              onClick={() => { setStep("password"); setErr(""); }}>
+              onClick={() => { setStep("password"); setErr(""); setForgotOk(null); }}>
               ← Back to login
             </button>
           </>
@@ -160,10 +206,16 @@ export default function AdminLogin() {
               <div style={{ fontSize: 34 }}>✉️</div>
             </div>
             <div style={{ fontSize: 14, color: "var(--ad-sub)", textAlign: "center", lineHeight: 1.6, marginBottom: 8 }}>
-              If an admin account exists for <b style={{ color: "var(--ad-text)" }}>{email}</b>, a password reset link will be sent if email is configured. Check your inbox (and spam folder).
+              If an admin account exists for <b style={{ color: "var(--ad-text)" }}>{email}</b>, we&apos;ve sent a password reset link. Check your inbox (and spam folder).
             </div>
+            {forgotOk?.devPreviewUrl && (
+              <div style={{ marginTop: 12, padding: 12, background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 8, fontSize: 12.5, color: "#9a3412", lineHeight: 1.55 }}>
+                <b>Dev preview:</b> SMTP isn&apos;t configured yet. Use this link to finish the reset:
+                <a href={forgotOk.devPreviewUrl} style={{ display: "block", color: "#c2410c", textDecoration: "underline", wordBreak: "break-all", marginTop: 6 }}>{forgotOk.devPreviewUrl}</a>
+              </div>
+            )}
             <button className="abtn primary" style={{ width: "100%", padding: 12, fontSize: 14, marginTop: 16 }}
-              onClick={() => { setStep("password"); setErr(""); }} type="button">
+              onClick={() => { setStep("password"); setErr(""); setForgotOk(null); }} type="button">
               Back to login
             </button>
           </>
