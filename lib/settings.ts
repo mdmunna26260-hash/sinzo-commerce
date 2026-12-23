@@ -72,5 +72,7 @@ export function envFallback(s: SettingsMap): SettingsMap {
   out.integrations.tiktokPixelId = out.integrations.tiktokPixelId || process.env.TIKTOK_PIXEL_ID || "";
   out.integrations.tiktokAccessToken = out.integrations.tiktokAccessToken || process.env.TIKTOK_ACCESS_TOKEN || "";
   out.integrations.tiktokTestEventCode = out.integrations.tiktokTestEventCode || process.env.TIKTOK_TEST_EVENT_CODE || "";
+  out.integrations.turnstileSiteKey = out.integrations.turnstileSiteKey || process.env.TURNSTILE_SITE_KEY || "";
+  out.integrations.turnstileSecretKey = out.integrations.turnstileSecretKey || process.env.TURNSTILE_SECRET_KEY || "";
   return out;
 }

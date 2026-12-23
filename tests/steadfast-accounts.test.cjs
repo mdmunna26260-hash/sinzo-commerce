@@ -72,6 +72,15 @@ test('all courier credentials are masked and masked values preserve existing cre
   assert.deepEqual(mergeSettingsValue(original, masked), original);
 });
 
+test('third courier and Turnstile secrets are all masked together', () => {
+  const { maskAdminSettings } = loader()('lib/settings-values.ts');
+  const source = { courier: { thirdApiKey: 'third-key-secret', thirdSecretKey: 'third-secret-key' }, integrations: { turnstileSecretKey: 'turnstile-secret-key' } };
+  const masked = maskAdminSettings(source);
+  assert.notEqual(masked.courier.thirdApiKey, source.courier.thirdApiKey);
+  assert.notEqual(masked.courier.thirdSecretKey, source.courier.thirdSecretKey);
+  assert.notEqual(masked.integrations.turnstileSecretKey, source.integrations.turnstileSecretKey);
+});
+
 test('booking, admin tracking and storefront tracking route through the recorded account', () => {
   const admin = fs.readFileSync('app/api/admin/orders/[id]/courier/route.ts','utf8');
   const track = fs.readFileSync('app/api/track/courier/route.ts','utf8');
