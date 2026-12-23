@@ -15,6 +15,7 @@ function screen(options = {}) {
     'next/link': { __esModule: true, default: 'Link' },
     'next/navigation': { useRouter: () => ({ refresh() {} }) },
     '@/components/dates': { FmtDate: 'FmtDate' },
+    '@/lib/courier-account': require('./load-ts.cjs').loader()('lib/courier-account.ts'),
     '@/components/admin/courier-account-picker': { useCourierAccountPicker: () => ({ chooseAccount: async () => options.account === null ? null : options.account || 'primary', picker: null }) },
     '@/lib/phone': loader()('lib/phone.ts'),
     '@/lib/order-whatsapp': loader()('lib/order-whatsapp.ts'),
@@ -22,7 +23,7 @@ function screen(options = {}) {
   };
   const module = { exports: {} };
   const compiled = ts.transpileModule(fs.readFileSync('app/admin/(panel)/orders/[id]/client.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-  new Function('require', 'module', 'exports', 'confirm', compiled + '\nmodule.exports.__PaymentsCard = PaymentsCard;')(id => mocks[id] || require(id), module, module.exports, () => options.confirm !== false);
+  new Function('require', 'module', 'exports', 'confirm', compiled + '\nmodule.exports.__PaymentsCard = PaymentsCard;')(id => mocks[id] || require(id), module, module.exports, message => { options.onConfirm?.(message); return options.confirm !== false; });
   const nodes = () => {
     cursor = 0; effects.length = 0;
     const result = [];
@@ -91,4 +92,17 @@ test('payment mutations respect the shared order draft/mutation guard', async ()
   const ui = screen({ payments: true, allowPayment: false });
   await ui.find(n => n.type === 'form').props.onSubmit({ preventDefault() {} });
   assert.equal(ui.calls.length, 0);
+});
+
+test('order detail confirms account 3 and sends the correct merchant slot', async () => {
+  const confirmations = [];
+  const ui = screen({ account: 'tertiary', onConfirm: message => confirmations.push(message), request: async (url) => ({
+    ok: true, json: async () => url.endsWith('/courier') ? { ok:true, consignment:{ consignment_id:123, delivery_status:'in_review' } } : { ok:true, order:{status:'CONFIRMED'} },
+  }) });
+  await ui.find(n => n.props.children === 'Confirm order').props.onClick();
+  await ui.find(n => n.props.children === 'Send courier').props.onClick();
+  assert.match(confirmations.at(-1), /Account 3/);
+  assert.equal(JSON.parse(ui.calls.at(-1)[1].body).account, 'tertiary');
+  ui.find(n => n.props.children === 'Check courier');
+  ui.find(n => n.props.children === 'Steadfast (Account 3)');
 });

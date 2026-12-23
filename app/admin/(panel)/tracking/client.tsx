@@ -54,7 +54,7 @@ export default function TrackingClient({ cfg, events, counts, lastEvent }: any) 
             <div className="af full"><label>Access Token (CAPI)</label><input value={form.metaAccessToken} onChange={(e) => setForm({ ...form, metaAccessToken: e.target.value })} placeholder="EAAG… (system user token)" /></div>
             <div className="af full"><label>Test Event Code (shudhu testing-er somoy — production e FALI rakhen)</label><input value={form.metaTestEventCode} onChange={(e) => setForm({ ...form, metaTestEventCode: e.target.value })} placeholder="khaali = production mode (recommended)" /></div>
             <div className="full" style={{ fontSize: 12.5, color: "var(--muted)" }}>
-              Browser Pixel and server CAPI share the same <code>event_id</code>, so Meta deduplicates events automatically. Events sent: PageView (implicit), ViewContent, AddToCart, InitiateCheckout, AddPaymentInfo, Purchase, Search, Lead.
+              Browser Pixel and server CAPI normally share an event ID for Purchase. Verify deduplication in Meta Events Manager. Events sent: PageView, ViewContent, AddToCart, InitiateCheckout, AddPaymentInfo, Purchase, Search, Lead.
             </div>
             <div className="full" style={{ display: "flex", gap: 8 }}>
               <button className="abtn primary" onClick={save}>Save</button>
@@ -65,6 +65,9 @@ export default function TrackingClient({ cfg, events, counts, lastEvent }: any) 
           <div className="acard-b form-grid">
             <div className="af"><label>GA4 Measurement ID</label><input value={form.ga4Id} onChange={(e) => setForm({ ...form, ga4Id: e.target.value })} placeholder="G-XXXXXXXXXX" /></div>
             <div className="af"><label>GTM Container ID</label><input value={form.gtmId} onChange={(e) => setForm({ ...form, gtmId: e.target.value })} placeholder="GTM-XXXXXXX" /></div>
+            <div className="full" style={{ fontSize: 12.5, color: "var(--muted)" }}>
+              The site already sends Meta Purchase directly. Disable duplicate Meta Purchase tags in GTM; changing a container here does not edit its tags. The Purchase dataLayer exposes <code>meta_event_id</code> separately from <code>event_id</code>; when <code>meta_purchase_suppressed</code> is true, do not send Meta Purchase from GTM either.
+            </div>
             <div className="full"><button className="abtn primary" onClick={save}>Save</button></div>
           </div>
           <div className="acard-h" style={{ borderTop: "1px solid #e4e7ec" }}><h3>TikTok Pixel + Events API</h3>

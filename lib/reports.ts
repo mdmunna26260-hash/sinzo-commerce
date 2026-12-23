@@ -1,3 +1,4 @@
+import { dhakaDateKey, dhakaDayStart, dhakaMidnight, shiftDateKey, STORE_TIME_ZONE } from "./dhaka-time";
 import type { SettingsMap } from "./settings";
 
 /* Shared bits for the admin report pages (Profit, Stock, Couriers). Kept out of the pages so the
@@ -17,23 +18,25 @@ export const RANGE_PRESETS: [string, string][] = [
 
 export type ResolvedRange = { start: Date; end: Date; label: string; preset: string };
 
-export function resolveRange(sp: { preset?: string; from?: string; to?: string }): ResolvedRange {
-  const now = new Date();
-  const nowT = now.getTime();
-  const end = new Date(now); end.setHours(23, 59, 59, 999);
-  let start = new Date(nowT - 29 * 86400000); start.setHours(0, 0, 0, 0);
+export function resolveRange(sp: { preset?: string; from?: string; to?: string }, now = new Date()): ResolvedRange {
+  const todayKey = dhakaDateKey(now);
+  const midnight = (offset: number) => dhakaDayStart(now, offset);
+  let start = midnight(-29);
+  let end = new Date(midnight(1).getTime() - 1);
   let label = "Last 30 days";
   const p = sp.preset || "30";
-  if (p === "today") { start = new Date(nowT); start.setHours(0, 0, 0, 0); label = "Today"; }
-  else if (p === "yesterday") { start = new Date(nowT - 86400000); start.setHours(0, 0, 0, 0); end.setTime(start.getTime()); end.setHours(23, 59, 59, 999); label = "Yesterday"; }
-  else if (p === "7") { start = new Date(nowT - 6 * 86400000); start.setHours(0, 0, 0, 0); label = "Last 7 days"; }
-  else if (p === "90") { start = new Date(nowT - 89 * 86400000); start.setHours(0, 0, 0, 0); label = "Last 90 days"; }
-  else if (p === "month") { start = new Date(now.getFullYear(), now.getMonth(), 1); label = "This month"; }
-  else if (p === "all") { start = new Date(2000, 0, 1); label = "All time"; }
+  if (p === "today") { start = midnight(0); label = "Today"; }
+  else if (p === "yesterday") { start = midnight(-1); end = new Date(midnight(0).getTime() - 1); label = "Yesterday"; }
+  else if (p === "7") { start = midnight(-6); label = "Last 7 days"; }
+  else if (p === "90") { start = midnight(-89); label = "Last 90 days"; }
+  else if (p === "month") { start = dhakaMidnight(todayKey.slice(0, 8) + "01")!; label = "This month"; }
+  else if (p === "all") { start = dhakaMidnight("2000-01-01")!; label = "All time"; }
   else if (p === "custom" && sp.from && sp.to) {
-    const s = new Date(sp.from + "T00:00:00");
-    const e = new Date(sp.to + "T23:59:59");
-    if (!isNaN(s.getTime()) && !isNaN(e.getTime())) { start = s; end.setTime(e.getTime()); label = `${sp.from} → ${sp.to}`; }
+    const s = dhakaMidnight(sp.from), e = dhakaMidnight(sp.to);
+    if (s && e && s <= e) {
+      const next = dhakaMidnight(shiftDateKey(sp.to, 1));
+      if (next) { start = s; end = new Date(next.getTime() - 1); label = `${sp.from} → ${sp.to}`; }
+    }
   }
   return { start, end, label, preset: p };
 }
@@ -60,8 +63,8 @@ export function parcelState(o: { status?: string; courierStatus?: string | null;
 }
 
 /* A month label for the trend tables: "Sep 2026". */
-export const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+export const monthKey = (d: Date) => dhakaDateKey(d).slice(0, 7);
 export const monthLabel = (key: string) => {
   const [y, m] = key.split("-").map(Number);
-  return new Date(y, (m || 1) - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+  return new Date(Date.UTC(y, (m || 1) - 1, 15)).toLocaleDateString("en-GB", { timeZone: STORE_TIME_ZONE, month: "short", year: "numeric" });
 };

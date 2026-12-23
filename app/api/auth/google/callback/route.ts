@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { CUSTOMER_ACCOUNTS_PAUSED, CUSTOMER_ACCOUNTS_PAUSED_MESSAGE } from "@/lib/customer-account-policy";
 import { db } from "@/lib/db";
 import { getSettings, envFallback } from "@/lib/settings";
 import { createCustomerToken, customerCookie } from "@/lib/customer-auth";
@@ -27,6 +28,7 @@ function publicBase(req: Request): string {
    New Google accounts get a temporary internal phone id — they can set their
    real mobile number from the Account page (used for order lookup). */
 export async function GET(req: Request) {
+  if (CUSTOMER_ACCOUNTS_PAUSED) return NextResponse.json({ error: CUSTOMER_ACCOUNTS_PAUSED_MESSAGE }, { status: 503, headers: { "Cache-Control": "no-store" } });
   /* Caps how often this server can be pushed into calling Google's token endpoint on an attacker's
      behalf. Unbounded, that risks Google throttling or suspending the OAuth client itself, which
      would break login for every customer at once. The `state` cookie check further down already

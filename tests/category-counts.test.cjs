@@ -8,22 +8,22 @@ const categories = [
   { id: 1, parentId: null }, // Winter
   { id: 2, parentId: 1 },    // Zip hoodies
   { id: 3, parentId: 1 },    // Jackets
-  { id: 4, parentId: 2 },    // Leather: existing filter scopes only direct children
+  { id: 4, parentId: 2 },    // Leather: child of a subcategory
   { id: 5, parentId: null }, // Polo
   { id: 6, parentId: 5 },    // Empty category
 ];
 
-test('parent count includes direct parent and child products exactly like the filter', () => {
+test('parent count includes all descendants exactly like the filter', () => {
   const direct = new Map([[1, 1], [2, 10], [3, 3], [4, 2], [5, 4], [null, 7]]);
   const counts = shopCategoryCounts(categories, direct);
-  assert.deepEqual(shopCategoryIds(categories, 1), [1, 2, 3]);
-  assert.equal(counts.get(1), 14);
+  assert.deepEqual(shopCategoryIds(categories, 1), [1, 2, 3, 4]);
+  assert.equal(counts.get(1), 16);
   assert.equal(counts.get(2), 12);
   assert.equal(counts.get(3), 3);
   assert.equal(counts.get(4), 2);
   assert.equal(counts.get(5), 4);
   assert.equal(counts.get(6), 0);
-  // Grandchildren are not silently counted when the existing product query excludes them.
+  // Counts and the product query share the same descendants.
   assert.equal(counts.get(1), shopCategoryIds(categories, 1).reduce((n, id) => n + (direct.get(id) || 0), 0));
 });
 
@@ -41,4 +41,9 @@ test('shop counts and queries use the shared category scope; overall count stays
   assert.match(page, /where\.categoryId = \{ in: shopCategoryIds\(cats, c\.id\) \}/);
   assert.match(page, /where: \{ status: "ACTIVE" \}/);
   assert.match(page, /activeTotal = catCounts\.reduce/);
+});
+
+
+test('category expansion includes descendants once even for malformed cycles', () => {
+  assert.deepEqual(shopCategoryIds([{id:1,parentId:3},{id:2,parentId:1},{id:3,parentId:2}], 1), [1,2,3]);
 });

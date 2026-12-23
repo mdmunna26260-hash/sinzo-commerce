@@ -1,5 +1,6 @@
 "use client";
 import { useCourierAccountPicker } from "@/components/admin/courier-account-picker";
+import { courierAccountLabel } from "@/lib/courier-account";
 import { FmtDate } from "@/components/dates";
 import { afetch, withToken, copyText } from "@/lib/afetch";
 import { useEffect, useRef, useState } from "react";
@@ -356,11 +357,11 @@ export default function OrderDetailClient({ initial, nav }: { initial: Order; na
   const sendCourier = async () => {
     if (!requireSaved() || !canSend) return;
     const account = await chooseAccount(`Book ${o.code} using:`);
-    if (!account || !confirm(`Send this order to Steadfast ${account === "primary" ? "Account 1" : "Account 2"}? This creates a consignment.`)) return;
+    if (!account || !confirm(`Send this order to Steadfast ${courierAccountLabel(account)}? This creates a consignment.`)) return;
     const result = await mutate(`/api/admin/orders/${o.id}/courier`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account }) });
     if (!result) return;
     if (!result.consignment?.consignment_id) { setMsgError(true); setMsg("Incomplete courier response. Refresh the order before retrying."); return; }
-    setO((current: any) => ({ ...current, courierName: `Steadfast (${account === "primary" ? "Account 1" : "Account 2"})`, courierConsignmentId: String(result.consignment.consignment_id), courierStatus: result.consignment.delivery_status || "in_review" }));
+    setO((current: any) => ({ ...current, courierName: `Steadfast (${courierAccountLabel(account)})`, courierConsignmentId: String(result.consignment.consignment_id), courierStatus: result.consignment.delivery_status || "in_review" }));
     setMsg("Order sent to Steadfast."); router.refresh();
   };
   const quickBlock = async (type: string, value: string) => {
@@ -585,7 +586,7 @@ export default function OrderDetailClient({ initial, nav }: { initial: Order; na
                   <button className="abtn sm" onClick={() => put({ adminNote: note }, "Note saved ✓")} disabled={busy}>Save note</button>
                   <span style={{ fontSize: 11.5, color: "var(--muted)", display: "inline-flex", alignItems: "center", gap: 5 }} title="Steadfast consignment">
                     {o.courierConsignmentId
-                      ? <>🚚 <b>{o.courierConsignmentId}</b> <span className="pill SHIPPED">{o.courierStatus || "in review"}</span></>
+                      ? <>🚚 <span>{o.courierName || "Steadfast"}</span> <b>{o.courierConsignmentId}</b> <span className="pill SHIPPED">{o.courierStatus || "in review"}</span></>
                       : <>🚚 not sent</>}
                   </span>
                 </div>

@@ -111,7 +111,7 @@ export default async function ProfitPage(props: { searchParams: Promise<SP> }) {
   return (
     <>
       <div className="admin-top">
-        <div><h1>Profit &amp; Margin</h1><div className="who">{label} · {user.name}</div></div>
+        <div><h1>Profit &amp; Margin</h1><div className="who">{label} · Asia/Dhaka · {user.name}</div></div>
         <form method="get" action="/admin/profit" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {t && <input type="hidden" name="t" value={t} />}
           <select className="abtn" name="preset" defaultValue={preset}>
@@ -190,7 +190,7 @@ export default async function ProfitPage(props: { searchParams: Promise<SP> }) {
                   {worst.map((o) => (
                     <tr key={o.code}>
                       <td><Link href={tk("/admin/orders/" + o.id)}>{o.code}</Link><div style={{ fontSize: 11.5, color: "var(--muted)" }}>{o.name}</div></td>
-                      <td style={{ fontSize: 12.5, color: "var(--muted)" }}>{o.at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td>
+                      <td style={{ fontSize: 12.5, color: "var(--muted)" }}>{o.at.toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short" })}</td>
                       <td style={{ fontVariantNumeric: "tabular-nums" }}>{money(o.net)}</td>
                       <td style={{ fontVariantNumeric: "tabular-nums" }}>{o.cogs ? money(o.cogs) : "—"}</td>
                       <td style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, color: o.profit < 0 ? "var(--ad-red, #b42318)" : undefined }}>{money(o.profit)}</td>

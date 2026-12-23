@@ -15,15 +15,20 @@ test('Meta Purchase is dispatched after an order is committed, independent of Ti
 });
 
 test('Meta browser event uses verified order code; TikTok retains the existing event ID', () => {
-  assert.match(tracker, /eventId: eid, metaEventId/);
+  assert.match(tracker, /eventId: eid, metaEventId: metaEventId \|\| undefined, skipMeta: !metaEventId/);
   assert.match(store, /eventID: opts\?\.metaEventId \|\| eventId/);
   assert.match(tracker, /order_id: orderId/);
   assert.match(track, /SERVER_EVENTS\.includes\(name\) && name !== "Purchase"/);
   assert.match(track, /sendTikTokEvent\(\{/);
 });
 
-test('legacy orders retain their old pixel event ID', () => {
+test('legacy orders keep their old pixel ID and read failures do not invent a new ID', async () => {
+  const { loader } = require('./load-ts.cjs');
+  const load = (findUnique) => loader({ './db': { db: { metaPurchaseDelivery: { findUnique } } } })('lib/meta-purchase-identity.ts').metaPurchaseEventId;
+  assert.equal(await load(async () => ({ orderId: 1 }))(1, 'ORD-1001', 'old-eid'), 'ORD-1001');
+  assert.equal(await load(async () => null)(1, 'ORD-1001', 'old-eid'), 'old-eid');
+  assert.equal(await load(async () => { throw new Error('DB unavailable'); })(1, 'ORD-1001', 'old-eid'), null);
   const page = fs.readFileSync('app/order/success/page.tsx', 'utf8');
-  assert.match(page, /isNewMetaDispatch \? order\.code : eid/);
-  assert.match(page, /\.catch\(\(\) => false\)/);
+  assert.match(page, /metaPurchaseEventId\(order.id, order.code, eid\)/);
+  assert.match(tracker, /skipMeta: !metaEventId/);
 });

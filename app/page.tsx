@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import type { CSSProperties } from "react";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getSettings, publicSettings } from "@/lib/settings";
 import { getCategories } from "@/lib/catalog";
@@ -95,6 +96,7 @@ async function HomeContent() {
   const cfg = publicSettings(s);
   const cats = await getCategories();
   const featuredSlug = s.homepage?.featuredCollection || "new-arrivals";
+  const pantsSlug = typeof s.homepage?.pantsCollection === "string" ? s.homepage.pantsCollection.trim().slice(0, 120) : "";
   // Select only what homepage cards and the merchandising rules need — full
   // descriptions, tags and SKUs stay on the server and out of the page payload.
   const productCardSelect = {
@@ -105,14 +107,26 @@ async function HomeContent() {
     variants: { select: { size: true, color: true, stock: true } },
   } as const;
   const colProductSelect = { product: { select: productCardSelect } } as const;
-  const [featuredCol, bestSellers, reviews, activeCatalog] = await Promise.all([
+  // Filter before the collection cap so archived or unavailable entries cannot
+  // hide eligible products further down the collection.
+  const collectionProducts = {
+    where: { product: { is: { status: "ACTIVE", OR: [{ preorder: true }, { stock: { gt: 0 } }, { variants: { some: { stock: { gt: 0 } } } }] } } },
+    orderBy: [{ product: { position: "asc" } }, { productId: "asc" }],
+    take: 24,
+    select: colProductSelect,
+  } satisfies Prisma.Collection$productsArgs;
+  const [featuredCol, pantsCol, bestSellers, reviews, activeCatalog] = await Promise.all([
     db.collection.findUnique({
       where: { slug: featuredSlug },
-      include: { products: { take: 24, select: colProductSelect } },
+      include: { products: collectionProducts },
     }),
+    pantsSlug ? db.collection.findUnique({
+      where: { slug: pantsSlug },
+      include: { products: collectionProducts },
+    }) : Promise.resolve(null),
     db.collection.findUnique({
       where: { slug: "best-sellers" },
-      include: { products: { take: 24, select: colProductSelect } },
+      include: { products: collectionProducts },
     }),
     // All published reviews, once each; featured first. Never expose pending
     // reviews or private phone fields, and never cap the animation at four.
@@ -157,7 +171,7 @@ async function HomeContent() {
   const winterCatIds = cats.filter((c: any) => c.slug === "winter-limited" || c.parentId != null && cats.find((x: any) => x.id === c.parentId)?.slug === "winter-limited").map((c: any) => c.id);
   const winterProducts = winterCatIds.length ? await db.product.findMany({
     where: { status: "ACTIVE", categoryId: { in: winterCatIds } },
-    orderBy: [{ position: "asc" }, { id: "asc" }], take: 12,
+    orderBy: [{ position: "asc" }, { id: "asc" }], take: 8,
     select: { id: true, title: true, slug: true, price: true, comparePrice: true, stock: true, badge: true, isNew: true, isBestSeller: true, saleEnds: true, preorder: true, category: { select: { name: true } }, images: { select: { url: true }, orderBy: { position: "asc" }, take: 1 }, variants: { select: { id: true, size: true, color: true, stock: true, price: true } } },
   }) : [];
   const heroSlides = buildHomeHeroSlides(hp, [...featuredProducts, ...catalogCards]).map((slide) => ({
@@ -168,10 +182,12 @@ async function HomeContent() {
   const sectionCfg = mergeHomeSections(s.homeSections);
   const shelves = selectHomeShelves(sectionCfg, {
     featured: featuredProducts,
+    "featured-pants": cp(pantsCol),
     bestsellers: cp(bestSellers),
     discounts: discountCandidates,
   });
   const featuredShelf = shelves.featured || [];
+  const pantsShelf = shelves["featured-pants"] || [];
   const bestSellerShelf = shelves.bestsellers || [];
   const discountProducts = shelves.discounts || [];
   const biggestDiscount = discountProducts.reduce((max, product) => Math.max(max, discountPercent(product)), 0);
@@ -202,9 +218,15 @@ async function HomeContent() {
         <ProductShelf products={featuredShelf} />
       </section>
     ) : null,
+    "featured-pants": pantsCol && pantsShelf.length ? (
+      <section className="section container section-tight-top" id="created-for-you-pants" key="featured-pants">
+        <Head no="02" eyebrow="Created for you" title="Pants" href={"/collections/" + encodeURIComponent(pantsSlug)} />
+        <ProductShelf products={pantsShelf} />
+      </section>
+    ) : null,
     categories: (
       <section className="section container" id="shop-categories" style={{ paddingTop: 0 }} key="categories">
-        <Head no="02" eyebrow="Browse" title="Shop by Category" href="/products" />
+        <Head no="03" eyebrow="Browse" title="Shop by Category" href="/products" />
         {/* SOB category dekhabe: mobile-e swipeable carousel (3 per page), desktop-e full grid */}
         <Carousel className="mobile-only" autoMs={3000}>
           {Array.from({ length: Math.ceil(cats.length / 4) }, (_, i) => (
@@ -221,7 +243,7 @@ async function HomeContent() {
     discounts: discountProducts.length ? (
       <section className="section merch-section merch-sale" id="offers" key="discounts">
         <div className="container">
-          <Head no="03" eyebrow="Selected reductions" title="The Discount Edit" href="/products?onsale=1" />
+          <Head no="04" eyebrow="Selected reductions" title="The Discount Edit" href="/products?onsale=1" />
           <div className="merch-context" aria-label="Discount collection summary">
             <span>Live catalogue offers · prices applied automatically</span>
             <strong>Up to {biggestDiscount}% off</strong>
@@ -250,20 +272,20 @@ async function HomeContent() {
     ) : null,
     bestsellers: bestSellerShelf.length ? (
       <section className="section container" style={{ paddingTop: 0 }} key="bestsellers">
-        <Head no="04" eyebrow="Customer favourites" title="Best Sellers" href="/collections/best-sellers" />
+        <Head no="07" eyebrow="Customer favourites" title="Best Sellers" href="/collections/best-sellers" />
         <ProductShelf products={bestSellerShelf} />
       </section>
     ) : null,
     winter: winterProducts.length ? (
       <section className="section container merch-section merch-winter" id="winter-limited" style={{ paddingTop: 0 }} key="winter">
-        <Head no="06" eyebrow="Winter drop" title="Winter Limited Product" href="/products?category=winter-limited" />
+        <Head no="08" eyebrow="Winter drop" title="Winter Limited Product" href="/products?category=winter-limited" />
         <div className="merch-context"><span>Limited stock per size</span><strong>Once it's gone, it's gone</strong></div>
         <ProductShelf products={winterProducts} />
       </section>
     ) : null,
     limited: limitedProducts.length ? (
       <section className="section container merch-section merch-limited" id="limited-availability" style={{ paddingTop: 0 }} key="limited">
-        <Head no="05" eyebrow="Small quantities" title="Limited Availability" href="/products?avail=1" />
+        <Head no="06" eyebrow="Small quantities" title="Limited Availability" href="/products?avail=1" />
         <div className="merch-context">
           <span>Based on current live inventory</span>
           <strong>Fewest pieces first</strong>
@@ -274,7 +296,7 @@ async function HomeContent() {
     recently: <RecentlyViewedServer currentId={0} homepage key="recently" />,
     testimonials: reviews.length > 0 ? (
       <section className="section container testimonials" id="customer-reviews" style={{ paddingTop: 0 }} key="testimonials">
-        <Head no="07" eyebrow="Reviews" title="What customers say" />
+        <Head no="05" eyebrow="Reviews" title="What customers say" />
         {/* Same seamless, continuous band on phones, tablets and desktop.
             Clone cards are decorative: assistive technology reads each real
             review once. Reduced-motion visitors get a manually scrollable list. */}

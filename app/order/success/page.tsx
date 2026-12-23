@@ -1,5 +1,5 @@
 import PurchaseTracker from "./tracker";
-import { db } from "@/lib/db";
+import { metaPurchaseEventId } from "@/lib/meta-purchase-identity";
 import SuccessReceipt from "./receipt";
 import { getSuccessOrder } from "@/lib/success-order";
 import { getSettings } from "@/lib/settings";
@@ -22,10 +22,11 @@ export default async function SuccessPage(props: {
   const support = settings.store?.whatsapp;
   const supportHref = support ? waLink(String(support)) : undefined;
   const eid = typeof query.eid === "string" && /^[a-zA-Z0-9_.:-]{1,160}$/.test(query.eid) ? query.eid : "";
-  // Old orders were sent with eid. Do not change their dedup key after rollout.
-  const isNewMetaDispatch = order && eid ? await db.metaPurchaseDelivery.findUnique({ where: { orderId: order.id }, select: { orderId: true } }).then(Boolean).catch(() => false) : false;
+  // Preserve old IDs for legacy orders, but never mistake a failed DB read for
+  // a legacy order: that could send a different ID from the CAPI event.
+  const metaEventId = order && eid ? await metaPurchaseEventId(order.id, order.code, eid) : null;
   return <>
-    {order && eid && <PurchaseTracker eid={eid} orderId={order.code} metaEventId={isNewMetaDispatch ? order.code : eid} total={order.total} items={order.items.filter((item) => item.productId != null).map((item) => ({ id: String(item.productId), quantity: item.qty, item_price: item.price }))} num={order.items.reduce((sum, item) => sum + item.qty, 0)} phone={order.phone} />}
+    {order && eid && <PurchaseTracker eid={eid} orderId={order.code} metaEventId={metaEventId} total={order.total} items={order.items.filter((item) => item.productId != null).map((item) => ({ id: String(item.productId), quantity: item.qty, item_price: item.price }))} num={order.items.reduce((sum, item) => sum + item.qty, 0)} phone={order.phone} />}
     <SuccessReceipt order={order} supportHref={supportHref} />
   </>;
 }

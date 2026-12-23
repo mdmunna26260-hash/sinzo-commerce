@@ -19,9 +19,11 @@ function screen(initialTab = 'ALL', options = {}) {
     'next/link': { __esModule: true, default: 'Link' },
     'next/navigation': { useRouter: () => ({ push: url => pushed.push(url), refresh() {} }) },
     '@/lib/admin-workflow': require('./load-ts.cjs').loader()('lib/admin-workflow.ts'),
+    '@/lib/dhaka-time': require('./load-ts.cjs').loader()('lib/dhaka-time.ts'),
     '@/lib/escape-html': require('./load-ts.cjs').loader()('lib/escape-html.ts'),
     '@/lib/order-whatsapp': require('./load-ts.cjs').loader()('lib/order-whatsapp.ts'),
     '@/components/dates': { FmtDate: 'FmtDate' },
+    '@/lib/courier-account': require('./load-ts.cjs').loader()('lib/courier-account.ts'),
     '@/components/admin/courier-account-picker': { useCourierAccountPicker: () => ({ chooseAccount: async () => options.account === null ? null : options.account || 'primary', picker: null }) },
     '@/lib/afetch': { withToken: url => url + (url.includes('?') ? '&' : '?') + 't=preview', copyText: async () => true, afetch: options.request || (async () => { throw new Error('Unexpected API call'); }) },
     '@/lib/phone': { telLink: phone => 'tel:' + phone, waLink: phone => 'https://wa.me/' + phone },
@@ -29,7 +31,7 @@ function screen(initialTab = 'ALL', options = {}) {
   const compiled = ts.transpileModule(fs.readFileSync('app/admin/(panel)/orders/client.tsx', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText;
-  new Function('require', 'module', 'exports', 'confirm', 'alert', compiled)(id => mocks[id] || require(id), module, module.exports, () => options.confirmResult !== false, message => options.alert?.(message));
+  new Function('require', 'module', 'exports', 'confirm', 'alert', compiled)(id => mocks[id] || require(id), module, module.exports, message => { options.confirm?.(message); return options.confirmResult !== false; }, message => options.alert?.(message));
   const base = { phone: '01712345678', address: 'Dhaka', area: 'INSIDE_DHAKA', total: 1200, paymentMethod: 'COD', riskLevel: 'LOW', createdAt: new Date().toISOString() };
   const initial = [
     { ...base, id: 1, code: 'ORD-1', name: 'Customer One', status: options.initialStatus || 'PENDING', paymentStatus: 'PENDING', items: [{ title: 'Very long product title', variant: 'Black / XL', image: '/api/media/test-image', qty: 2 }] },
@@ -321,4 +323,17 @@ test('account 2 is sent for single and bulk bookings, cancellation makes no requ
   const cancelled = screen('ALL',{initialStatus:'CONFIRMED',account:null,request:async () => {throw Error('must not call')}});
   await cancelled.find(n => n.props.className === 'abtn order-send').props.onClick();
   assert.equal(cancelled.find(n => n.props.className === 'abtn order-send').props.disabled,false);
+});
+
+test('account 3 is named correctly and sent to single and bulk booking endpoints', async () => {
+  const requests = [], confirmations = [];
+  const ui = screen('ALL', {initialStatus:'CONFIRMED', account:'tertiary', confirm: message => confirmations.push(message), request: async (url, opts) => {
+    requests.push([url, JSON.parse(opts.body)]);
+    return {ok:true,json:async () => url.endsWith('/bulk') ? {sent:1,failed:0} : {ok:true,consignment:{consignment_id:123}}};
+  }});
+  await ui.find(n => n.props.className === 'abtn order-send').props.onClick();
+  assert.equal(requests[0][1].account,'tertiary'); assert.match(confirmations[0],/Account 3/);
+  ui.find(n => n.props['aria-label'] === 'Select ORD-1').props.onChange();
+  await ui.find(n => n.type === 'button' && n.props.children === 'Send to Steadfast').props.onClick();
+  assert.equal(requests[1][1].account,'tertiary'); assert.match(confirmations[1],/Account 3/);
 });

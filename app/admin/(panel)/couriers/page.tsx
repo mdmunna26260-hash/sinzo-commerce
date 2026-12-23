@@ -115,7 +115,7 @@ export default async function CouriersPage(props: { searchParams: Promise<SP> })
   return (
     <>
       <div className="admin-top">
-        <div><h1>Couriers &amp; RTO</h1><div className="who">{label} · {user.name}</div></div>
+        <div><h1>Couriers &amp; RTO</h1><div className="who">{label} · Asia/Dhaka · {user.name}</div></div>
         <form method="get" action="/admin/couriers" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {t && <input type="hidden" name="t" value={t} />}
           <select className="abtn" name="preset" defaultValue={preset}>
@@ -242,7 +242,7 @@ export default async function CouriersPage(props: { searchParams: Promise<SP> })
                       <td style={{ fontVariantNumeric: "tabular-nums" }}>{r.orders}</td>
                       <td style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, color: r.rto > 1 ? "var(--ad-red, #b42318)" : undefined }}>{r.rto}</td>
                       <td style={{ fontVariantNumeric: "tabular-nums" }}>{money(r.blocked)}</td>
-                      <td style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>{r.lastAt.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td>
+                      <td style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>{r.lastAt.toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short" })}</td>
                     </tr>
                   ))}
                 </tbody>

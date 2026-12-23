@@ -30,3 +30,14 @@ test('mobile product breadcrumb has compact spacing above and below', () => {
   assert.match(css, /@media \(max-width: 900px\)\s*\{\s*\.pdp-breadcrumb \{ padding-top: 8px/);
   assert.match(css, /\.pdp-breadcrumb \+ \.pdp \{ padding-top: 8px/);
 });
+
+
+test('size chart is a prominent themed button with a decorative ruler and accessible touch target', () => {
+  assert.match(client, /className="sizechart-link" onClick=\{\(\) => setChart\(true\)\}/);
+  assert.match(client, /className="sizechart-icon" aria-hidden="true"/);
+  assert.match(client, /Size chart\s*<\/button>/);
+  assert.match(css, /\.pdp-info \.sizechart-link \{[^}]*min-width: 44px; min-height: 44px[^}]*border: 1px solid var\(--muted-soft\)[^}]*background: var\(--card\)[^}]*color: var\(--text\)/);
+  assert.match(css, /\.pdp-info \.sizechart-icon \{[^}]*color: var\(--accent\)/);
+  assert.match(css, /\.pdp-info \.size-guide-link \{[^}]*min-height: 44px/);
+  assert.match(css, /\.pdp-info \.pdp-size-heading \{ flex-wrap: wrap/);
+});

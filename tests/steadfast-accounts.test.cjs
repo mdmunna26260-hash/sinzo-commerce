@@ -8,26 +8,39 @@ test('old booking claims resolve to primary, malformed account data fails closed
   assert.equal(account.accountFromClaim(null), 'primary');
   assert.equal(account.accountFromClaim('{"startedAt":"past"}'), 'primary');
   assert.equal(account.accountFromClaim('{"account":"secondary"}'), 'secondary');
+  assert.equal(account.accountFromClaim('{"account":"tertiary"}'), 'tertiary');
+  assert.equal(account.courierAccountLabel('tertiary'), 'Account 3');
+  assert.equal(account.isCourierAccount('tertiary'), true);
   assert.throws(() => account.accountFromClaim('{bad'));
   assert.throws(() => account.accountFromClaim('{"account":"other"}'));
 });
 
-test('the two accounts use separate keys for booking and status; missing secondary never falls back', async () => {
+test('all three accounts use separate keys for booking and status; missing account keys never fall back', async () => {
   const calls = [];
   const prev = global.fetch;
-  const s = { courier: { apiUrl: 'https://courier.invalid', apiKey: 'first-api', secretKey: 'first-secret', secondApiKey: 'second-api', secondSecretKey: 'second-secret' } };
+  const s = { courier: { apiUrl: 'https://courier.invalid', apiKey: 'first-api', secretKey: 'first-secret', secondApiKey: 'second-api', secondSecretKey: 'second-secret', thirdApiKey: 'third-api', thirdSecretKey: 'third-secret' } };
   try {
     global.fetch = async (url, opt) => { calls.push({url, headers:opt.headers}); return {ok:true, json:async () => ({status:200, consignment:{consignment_id:42}, delivery_status:'in_transit'})}; };
     const api = loader({'./settings':{ getSettings:async () => s, envFallback:x => x }})('lib/steadfast.ts');
     await api.createConsignment({ total:100 }, 'secondary');
     await api.checkStatusByConsignment('42', 'secondary');
     await api.checkStatusByTracking('x', 'primary');
+    await api.createConsignment({ total:100 }, 'tertiary');
+    await api.checkStatusByConsignment('42', 'tertiary');
+    await api.checkStatusByTracking('x', 'tertiary');
     assert.deepEqual(calls.map(x => [x.headers['Api-Key'], x.headers['Secret-Key']]), [
       ['second-api','second-secret'], ['second-api','second-secret'], ['first-api','first-secret'],
+      ['third-api','third-secret'], ['third-api','third-secret'], ['third-api','third-secret'],
     ]);
     s.courier.secondSecretKey = '';
     const missing = await api.createConsignment({ total:100 }, 'secondary');
-    assert.equal(missing.configured, false); assert.equal(missing.safeToRetry, true); assert.equal(calls.length, 3);
+    assert.equal(missing.configured, false); assert.equal(missing.safeToRetry, true);
+    s.courier.thirdSecretKey = '';
+    const missingThird = await api.createConsignment({ total:100 }, 'tertiary');
+    assert.equal(missingThird.configured, false); assert.equal(missingThird.safeToRetry, true);
+    assert.equal((await api.checkStatusByConsignment('42', 'tertiary')).configured, false);
+    await assert.rejects(api.steadfastCfg('unexpected'), /Invalid Steadfast account/);
+    assert.equal(calls.length, 6);
   } finally { global.fetch = prev; }
 });
 
@@ -53,7 +66,7 @@ test('booking claim stores account and blocks cross-account duplicate requests',
 
 test('all courier credentials are masked and masked values preserve existing credentials', () => {
   const {maskAdminSettings,mergeSettingsValue} = loader()('lib/settings-values.ts');
-  const original = {apiKey:'primary-secret', secretKey:'primary-secret2', secondApiKey:'secondary-secret', secondSecretKey:'secondary-secret2', stfPassword:'password-long', fraudApiKey:'fraud-secret'};
+  const original = {apiKey:'primary-secret', secretKey:'primary-secret2', secondApiKey:'secondary-secret', secondSecretKey:'secondary-secret2', thirdApiKey:'third-secret', thirdSecretKey:'third-secret2', stfPassword:'password-long', fraudApiKey:'fraud-secret'};
   const masked = maskAdminSettings({courier:original}).courier;
   for (const key of Object.keys(original)) assert.notEqual(masked[key], original[key], key);
   assert.deepEqual(mergeSettingsValue(original, masked), original);
@@ -125,4 +138,77 @@ test('packing scanner refuses a duplicated consignment before it can update an o
   const route = loader(mocks)('app/api/admin/scan/route.ts');
   const result = await route.POST(new Request('http://localhost',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:'123456'})}));
   assert.equal(result.status,409); assert.equal(writes,0); assert.match(result.body.error,/full order code/);
+});
+
+test('account 3 booking is persisted, prevents duplicate cross-account bookings, and fails closed for missing/mismatched claims', async () => {
+  const rows = new Map(); let bookingAccount, saved;
+  const db = {
+    setting: {
+      create: async ({data}) => { if (rows.has(data.key)) throw Object.assign(Error('duplicate'),{code:'P2002'}); rows.set(data.key,data.value); },
+      deleteMany: async ({where}) => rows.delete(where.key),
+      findUnique: async ({where}) => rows.has(where.key) ? {value:rows.get(where.key)} : null,
+    },
+    order: { findUnique: async () => ({id:23,code:'ORD-1023',status:'CONFIRMED'}), update: async ({data}) => {saved=data}, updateMany: async () => {} },
+  };
+  const mod = loader({'./db':{db},'./steadfast':{createConsignment: async (_,account) => {bookingAccount=account;return {ok:true,configured:true,data:{consignment_id:42}}}}})('lib/courier-booking.ts');
+  assert.equal((await mod.bookCourierOrder(23,'tertiary')).ok,true);
+  assert.equal(bookingAccount,'tertiary'); assert.equal(saved.courierName,'Steadfast (Account 3)');
+  assert.equal(await mod.bookedCourierAccount(23,saved.courierName),'tertiary');
+  assert.equal((await mod.bookCourierOrder(23,'secondary')).ok,false);
+  await assert.rejects(mod.bookedCourierAccount(23,'Steadfast (Account 2)'), /inconsistent/);
+  await assert.rejects(mod.bookedCourierAccount(23,'Steadfast (Account 1)'), /inconsistent/);
+  rows.delete('security.courier-booking.23');
+  await assert.rejects(mod.bookedCourierAccount(23,'Steadfast (Account 3)'), /inconsistent/);
+  assert.equal(await mod.bookedCourierAccount(23,'Steadfast'), 'primary');
+});
+
+test('account 3 setup is masked, saved separately and selectable in all existing UI entry points', () => {
+  const settings = fs.readFileSync('app/admin/(panel)/settings/client.tsx','utf8');
+  const picker = fs.readFileSync('components/admin/courier-account-picker.tsx','utf8');
+  const list = fs.readFileSync('app/admin/(panel)/orders/client.tsx','utf8');
+  const detail = fs.readFileSync('app/admin/(panel)/orders/[id]/client.tsx','utf8');
+  assert.match(settings, /k="thirdApiKey".*type="password"/); assert.match(settings, /k="thirdSecretKey".*type="password"/);
+  assert.match(settings, /CourierTestBadge account="tertiary"/);
+  assert.match(picker, /finish\("tertiary"\).*Account 3/);
+  assert.match(list, /courierAccountLabel\(account\)/); assert.match(detail, /courierAccountLabel\(account\)/);
+  const vals = loader()('lib/settings-values.ts');
+  const original = { apiKey:'first-key-123', secretKey:'first-secret-456', thirdApiKey:'third-key-123', thirdSecretKey:'third-secret-456' };
+  const masked = vals.maskAdminSettings({ courier: original }).courier;
+  assert.notEqual(masked.thirdApiKey, original.thirdApiKey); assert.notEqual(masked.thirdSecretKey, original.thirdSecretKey);
+  assert.deepEqual(vals.mergeSettingsValue(original, {...masked, thirdApiKey:'replacement-third-key'}), {...original,thirdApiKey:'replacement-third-key'});
+  const publicSettings = loader({'next/cache':{unstable_cache: fn=>fn,revalidateTag(){}}, './db':{db:{}}})('lib/settings.ts').publicSettings;
+  assert.equal(JSON.stringify(publicSettings({courier:original})).includes('third-secret-456'),false);
+});
+
+test('account 3 connection test route validates slot and never exposes credentials', async () => {
+  const seen = [];
+  const mocks = {
+    'next/server':{NextResponse:{json:(body,opts={})=>({body,status:opts.status || 200})}},
+    '@/lib/admin-guard':{requirePerm:async()=>({user:{email:'staff@example.invalid'}})},
+    '@/lib/steadfast':{steadfastCfg:async a=>{seen.push(['cfg',a]);return {configured:true,apiUrl:'https://courier.invalid',apiKey:'private',secretKey:'private-secret'}},testConnection:async a=>{seen.push(['test',a]);return {ok:true,detail:'ok'}}},
+  };
+  const route = loader(mocks)('app/api/admin/courier/test/route.ts');
+  const req = account => new Request('http://localhost',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({account})});
+  const result = await route.POST(req('tertiary'));
+  assert.equal(result.status,200); assert.deepEqual(seen,[['cfg','tertiary'],['test','tertiary']]);
+  assert.doesNotMatch(JSON.stringify(result.body), /private/);
+  assert.equal((await route.POST(req('other'))).status,400);
+});
+
+test('account 3 storefront tracking calls the recorded merchant and separates its cache', async () => {
+  let called, key;
+  const order = {id:27, code:'ORD-1027', courierName:'Steadfast (Account 3)', courierConsignmentId:'42', courierTracking:'{}',status:'SHIPPED',items:[]};
+  const mocks = {
+    'next/server':{NextResponse:{json:(body,opts={})=>({body,status:opts.status || 200})}},
+    '@/lib/db':{db:{order:{findMany:async()=>[order]}}}, '@/lib/courier-booking':{bookedCourierAccount:async()=> 'tertiary'},
+    '@/lib/steadfast':{
+      checkStatusByConsignment:async (cid,a)=>{called=[cid,a];return {ok:true,data:{delivery_status:'in_transit'}}},
+      checkStatusByTracking:async()=>({ok:false}), mapSteadfastStatus:()=>({label:'In transit',tone:'info'}),
+      readLiveStatus:()=>({raw:'in_transit',label:'In transit',tone:'info',events:[]}),
+      cachedLiveBody:k=>{key=k;return null}, rememberLiveBody:()=>{},
+    },
+    '@/lib/slug':{parseOrderCode:()=>null}, '@/lib/auth':{rateLimit:()=>true}, '@/lib/ua':{getClientIp:()=> 'test'}, '@/lib/phone':{normalizeBDPhone:()=>''},
+  };
+  const result = await loader(mocks)('app/api/track/courier/route.ts').GET(new Request('http://localhost/api/track/courier?q=42'));
+  assert.equal(result.status,200); assert.deepEqual(called,['42','tertiary']); assert.equal(key,'cid:tertiary:27:42');
 });

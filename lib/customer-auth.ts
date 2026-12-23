@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { CUSTOMER_ACCOUNTS_PAUSED } from "./customer-account-policy";
 import { ALLOW_URL_TOKEN, encodeSessionPayload, decodeSessionPayload, cookieToken } from "./session-token";
 
 export type CustomerSession = { id: number; phone: string; name: string; kind: "customer"; exp: number };
@@ -19,6 +20,8 @@ export function customerTokenFromRequest(req?: Request): string | null {
   return ALLOW_URL_TOKEN ? new URL(req.url).searchParams.get("ct") : null;
 }
 export async function getCustomerSessionFromRequest(req?: Request, fallbackToken?: string | null): Promise<CustomerSession | null> {
+  // Signed pre-pause tokens do not prove ownership of the associated phone.
+  if (CUSTOMER_ACCOUNTS_PAUSED) return null;
   let token: string | null | undefined;
   if (req) {
     token = cookieToken(req, ["sz_customer", "sz_customer_fb"]);

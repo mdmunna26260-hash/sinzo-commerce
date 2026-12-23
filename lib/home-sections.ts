@@ -3,18 +3,20 @@ export type HomeSectionConfig = { id: string; enabled: boolean };
 export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
   { id: "hero", enabled: true },
   { id: "featured", enabled: true },
-  { id: "bestsellers", enabled: true },
+  { id: "featured-pants", enabled: true },
+  { id: "categories", enabled: true },
   { id: "discounts", enabled: true },
   { id: "testimonials", enabled: true },
-  { id: "categories", enabled: true },
-  { id: "promo", enabled: true },
   { id: "limited", enabled: true },
+  { id: "bestsellers", enabled: true },
+  { id: "promo", enabled: true },
   { id: "winter", enabled: true },
   { id: "recently", enabled: true },
 ];
 
-/* Insert newly shipped sections beside their intended neighbour without
-   rearranging any sections the merchant has already ordered. */
+/* The new pants section marks the updated layout. Older saved layouts receive
+   the requested initial order once, without overwriting visibility or discarding
+   any other sections. Once saved with the new id, merchant reordering wins. */
 export function mergeHomeSections(value: unknown): HomeSectionConfig[] {
   const saved = Array.isArray(value)
     ? value.flatMap((item): HomeSectionConfig[] => item && typeof item === "object" && typeof item.id === "string"
@@ -22,6 +24,14 @@ export function mergeHomeSections(value: unknown): HomeSectionConfig[] {
       : [])
     : [];
   if (!saved.length) return DEFAULT_HOME_SECTIONS.map((section) => ({ ...section }));
+
+  if (!saved.some((section) => section.id === "featured-pants")) {
+    const primaryIds = ["hero", "featured", "featured-pants", "categories", "discounts", "testimonials", "limited"];
+    const primary = primaryIds.map((id) => saved.find((section) => section.id === id) || { id, enabled: true });
+    const rest = saved.filter((section) => !primaryIds.includes(section.id));
+    const missing = DEFAULT_HOME_SECTIONS.filter((section) => !primaryIds.includes(section.id) && !rest.some((item) => item.id === section.id));
+    return [...primary, ...rest, ...missing.map((section) => ({ ...section }))];
+  }
 
   const merged = saved.slice();
   DEFAULT_HOME_SECTIONS.forEach((section, defaultIndex) => {

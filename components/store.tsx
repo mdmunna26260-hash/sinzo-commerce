@@ -40,7 +40,12 @@ export function enhancePixelMatch(phone?: string) {
     const pixel = getCfg()?.integrations?.metaPixelId;
     const w = window as any;
     if (!pixel || !w.fbq) return;
+    // The same phone is set by several checkout effects. Avoid repeated init calls,
+    // while allowing a genuinely changed phone to refresh advanced matching.
+    const matchKey = pixel + ":" + p;
+    if (w.__szMetaMatchKey === matchKey) return;
     w.fbq("init", pixel, { ph: p, external_id: p, country: "bd" });
+    w.__szMetaMatchKey = matchKey;
   } catch {}
 }
 function getCookie(n: string): string | undefined {
@@ -103,8 +108,14 @@ export function ensurePixel(): boolean {
       w.__szMetaPixelInit = true;
       const cachedPhone = getTrackingPhone();
       // advanced matching: known customer → richer event match quality
-      if (cachedPhone) w.fbq("init", pixel, { ph: cachedPhone, external_id: cachedPhone, country: "bd" });
-      else w.fbq("init", pixel);
+      if (cachedPhone) {
+        w.fbq("init", pixel, { ph: cachedPhone, external_id: cachedPhone, country: "bd" });
+        w.__szMetaMatchKey = pixel + ":" + cachedPhone;
+      } else w.fbq("init", pixel);
+    } else {
+      // Base snippet initialized first; still enrich it with any cached phone once.
+      const cachedPhone = getTrackingPhone();
+      if (cachedPhone) enhancePixelMatch(cachedPhone);
     }
     w.fbq.loaded = true;
     return true;
@@ -185,7 +196,7 @@ export function tiktokProperties(data?: Record<string, any>): Record<string, any
   return out;
 }
 
-export function trackEvent(name: string, data?: Record<string, any>, opts?: { eventId?: string; metaEventId?: string }): string {
+export function trackEvent(name: string, data?: Record<string, any>, opts?: { eventId?: string; metaEventId?: string; skipMeta?: boolean }): string {
   const eventId = opts?.eventId || genEventId();
   const cfg = getCfg();
   const pixel = cfg?.integrations?.metaPixelId;
@@ -196,7 +207,7 @@ export function trackEvent(name: string, data?: Record<string, any>, opts?: { ev
   try {
     // Meta Pixel (browser) — ensurePixel() loads + inits only once per page
     const w = window as any;
-    if (pixel && ensurePixel()) {
+    if (!opts?.skipMeta && pixel && ensurePixel()) {
       const std = ["PageView", "ViewContent", "Search", "AddToCart", "InitiateCheckout", "AddPaymentInfo", "Purchase", "Lead", "CompleteRegistration"];
       const metaName = std.includes(name) ? name : "Custom" + name.replace(/\s/g, "");
       w.fbq("track", metaName, data || {}, { eventID: opts?.metaEventId || eventId });
@@ -226,7 +237,10 @@ export function trackEvent(name: string, data?: Record<string, any>, opts?: { ev
     }
     // GTM dataLayer
     w.dataLayer = w.dataLayer || [];
-    w.dataLayer.push({ event: name, ecommerce: data, event_id: eventId });
+    // Keep event_id unchanged for existing TikTok/GA consumers. A GTM Meta tag
+    // must explicitly use meta_event_id for Purchase to match the direct pixel.
+    w.dataLayer.push({ event: name, ecommerce: data, event_id: eventId,
+      ...(name === "Purchase" ? { meta_event_id: opts?.skipMeta ? null : opts?.metaEventId || eventId, meta_purchase_suppressed: !!opts?.skipMeta } : {}) });
   } catch {}
   // Server log + CAPI forward (dedup via same eventId)
   try {

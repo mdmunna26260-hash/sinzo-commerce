@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getCfg, setTrackingPhone } from "@/components/store";
+import { CUSTOMER_ACCOUNTS_PAUSED, CUSTOMER_ACCOUNTS_PAUSED_MESSAGE } from "@/lib/customer-account-policy";
 
 const GOOGLE_ERRORS: Record<string, string> = {
   google_not_configured: "Google login ekhono configure kora hoy nai — admin panel e Client ID/Secret dite hobe.",
@@ -23,6 +24,7 @@ export default function CustomerLoginPage() {
   const sp = useSearchParams();
 
   useEffect(() => {
+    if (sp.get("mode") === "register") setMode("register");
     const e = sp.get("err");
     if (e) setErr(GOOGLE_ERRORS[e] || e);
     try { setGoogleOn(!!getCfg()?.integrations?.googleLoginEnabled); } catch {}
@@ -47,6 +49,17 @@ export default function CustomerLoginPage() {
       } else { setErr(j.error || "Failed"); setBusy(false); }
     } catch { setErr("Network error"); setBusy(false); }
   };
+
+  if (CUSTOMER_ACCOUNTS_PAUSED) return (
+    <main className="customer-login" style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "60px 20px" }}>
+      <div className="account-pause-notice">
+        <div className="eyebrow">My account</div>
+        <h1>Account access is temporarily paused</h1>
+        <p>{CUSTOMER_ACCOUNTS_PAUSED_MESSAGE}</p>
+        <div className="guest-account-buttons"><Link href="/account" className="btn">Guest account</Link><Link href="/track" className="btn btn-outline">Track order</Link></div>
+      </div>
+    </main>
+  );
 
   return (
     <div className="customer-login" style={{ minHeight: "72vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "60px 20px" }}>

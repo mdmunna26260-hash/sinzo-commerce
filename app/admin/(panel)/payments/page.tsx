@@ -67,7 +67,7 @@ export default async function PaymentsPage(props: { searchParams: Promise<SP> })
   return (
     <>
       <div className="admin-top">
-        <div><h1>Payments</h1><div className="who">{label} · {user.name}</div></div>
+        <div><h1>Payments</h1><div className="who">{label} · Asia/Dhaka · {user.name}</div></div>
         <form method="get" action="/admin/payments" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {t && <input type="hidden" name="t" value={t} />}
           <select className="abtn" name="preset" defaultValue={preset}>
@@ -133,7 +133,7 @@ export default async function PaymentsPage(props: { searchParams: Promise<SP> })
                   const o = orderById.get(r.orderId);
                   return (
                     <tr key={r.id}>
-                      <td style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>{r.createdAt.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                      <td style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>{r.createdAt.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
                       <td><Link href={tk("/admin/orders/" + r.orderId)}>{o?.code || "#" + r.orderId}</Link></td>
                       <td>{o?.name || "—"}</td>
                       <td><span className={"pill " + (r.kind === "REFUND" ? "CANCELLED" : r.kind === "ADVANCE" ? "PROCESSING" : "DELIVERED")}>{r.kind}</span></td>

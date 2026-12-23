@@ -47,6 +47,9 @@ export async function PUT(req: Request) {
     if (!Array.isArray(value.heroProductIds)) return NextResponse.json({ error: "heroProductIds must be an array of product ids" }, { status: 400 });
     value.heroProductIds = sanitizeHeroProductIds(value.heroProductIds);
   }
+  if (group === "homepage" && value.pantsCollection !== undefined && (typeof value.pantsCollection !== "string" || value.pantsCollection.length > 120 || /[\r\n]/.test(value.pantsCollection))) {
+    return NextResponse.json({ error: "Invalid pants collection" }, { status: 400 });
+  }
   if (group === "homepage" && value.heroOverlay !== undefined && typeof value.heroOverlay !== "boolean") {
     return NextResponse.json({ error: "heroOverlay must be a boolean" }, { status: 400 });
   }

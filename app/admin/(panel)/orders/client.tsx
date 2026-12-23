@@ -1,9 +1,11 @@
 "use client";
 import { useCourierAccountPicker } from "@/components/admin/courier-account-picker";
+import { courierAccountLabel } from "@/lib/courier-account";
 import { escapeHtml } from "@/lib/escape-html";
 import { orderWhatsAppMessage } from "@/lib/order-whatsapp";
 import { telLink, waLink } from "@/lib/phone";
 import { FmtDate } from "@/components/dates";
+import { dhakaDateKey, shiftDateKey } from "@/lib/dhaka-time";
 import { afetch, withToken, copyText } from "@/lib/afetch";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -102,10 +104,9 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
       const d = new Date(o.createdAt);
       const now = new Date();
       if (dateFilter === "today") {
-        if (d.toDateString() !== now.toDateString()) return false;
+        if (dhakaDateKey(d) !== dhakaDateKey(now)) return false;
       } else if (dateFilter === "yesterday") {
-        const y = new Date(now); y.setDate(y.getDate() - 1);
-        if (d.toDateString() !== y.toDateString()) return false;
+        if (dhakaDateKey(d) !== shiftDateKey(dhakaDateKey(now), -1)) return false;
       } else if (dateFilter === "week") {
         if ((now.getTime() - d.getTime()) > 7 * 86400000) return false;
       } else if (dateFilter === "month") {
@@ -148,7 +149,7 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
     setBusy(true);
     try {
       const account = action === "courier" ? await chooseAccount(`Send ${sel.size} selected order(s) using:`) : null;
-      if (action === "courier" && (!account || !confirm(`Send ${sel.size} order(s) to Steadfast ${account === "primary" ? "Account 1" : "Account 2"}?`))) return;
+      if (action === "courier" && (!account || !confirm(`Send ${sel.size} order(s) to Steadfast ${courierAccountLabel(account)}?`))) return;
       const response = await afetch("/api/admin/orders/bulk", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: Array.from(sel), action, value, ...(account ? { account } : {}) }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -176,7 +177,7 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
       if (!status && !account) return;
       const prompt = status
         ? `Change ${order.code} to ${status.replace(/_/g, " ")}? Delivery/return changes may update inventory.`
-        : `Send ${order.code} to Steadfast ${account === "primary" ? "Account 1" : "Account 2"}? This creates a courier consignment.`;
+        : `Send ${order.code} to Steadfast ${courierAccountLabel(account)}? This creates a courier consignment.`;
       if (!confirm(prompt)) return;
       const response = await afetch(`/api/admin/orders/${order.id}${status ? "" : "/courier"}`, {
         method: status ? "PUT" : "POST",
@@ -189,7 +190,7 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
       } else {
         if (!data.consignment?.consignment_id) throw new Error("Courier response is incomplete. Refresh the order before retrying.");
         setRowOverrides((current) => ({ ...current, [order.id]: {
-          ...current[order.id], courierName: `Steadfast (${account === "primary" ? "Account 1" : "Account 2"})`, courierConsignmentId: String(data.consignment.consignment_id),
+          ...current[order.id], courierName: `Steadfast (${courierAccountLabel(account)})`, courierConsignmentId: String(data.consignment.consignment_id),
           courierStatus: data.consignment.delivery_status || "in_review", status: order.status === "ON_HOLD" ? "SHIPPED" : order.status,
         } }));
       }

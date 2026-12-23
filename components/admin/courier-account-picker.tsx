@@ -36,6 +36,7 @@ export function useCourierAccountPicker() {
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <button type="button" className="abtn primary" onClick={() => finish("primary")}>Account 1</button>
         <button type="button" className="abtn primary" onClick={() => finish("secondary")}>Account 2</button>
+        <button type="button" className="abtn primary" onClick={() => finish("tertiary")}>Account 3</button>
         <button type="button" className="abtn" ref={cancelRef} onClick={() => finish(null)}>Cancel</button>
       </div>
     </div>

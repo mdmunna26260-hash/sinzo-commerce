@@ -36,16 +36,16 @@ test('hybrid fallback preserves the legacy hero and fills from real featured pro
   assert.equal(result[1].eyebrow, 'Shirts');
 });
 
-test('new homepage sections are inserted in their intended positions without rearranging saved ones', () => {
+test('legacy layout receives requested order once without losing visibility or other sections', () => {
   const old = ['hero', 'values', 'featured', 'categories', 'promo', 'bestsellers', 'testimonials']
-    .map((id) => ({ id, enabled: true }));
-  const ids = mergeHomeSections(old).map((section) => section.id);
-  // quicklinks was removed from the homepage — it must NOT be re-inserted into saved configs
+    .map((id) => ({ id, enabled: id !== 'featured' }));
+  const result = mergeHomeSections(old);
+  const ids = result.map((section) => section.id);
+  assert.deepEqual(ids.slice(0, 7), ['hero', 'featured', 'featured-pants', 'categories', 'discounts', 'testimonials', 'limited']);
+  assert.equal(result.find((x) => x.id === 'featured').enabled, false);
+  assert.ok(ids.includes('values') && ids.includes('promo') && ids.includes('bestsellers'));
   assert.ok(!ids.includes('quicklinks'));
-  assert.ok(ids.includes('discounts'));
-  assert.ok(ids.indexOf('limited') > ids.indexOf('bestsellers'));
   assert.ok(ids.indexOf('recently') > ids.indexOf('limited'));
-  assert.deepEqual(ids.filter((id) => old.some((section) => section.id === id)), old.map((section) => section.id));
 });
 
 test('homepage hero gives mobile shoppers six seconds to read each slide', () => {
@@ -55,11 +55,26 @@ test('homepage hero gives mobile shoppers six seconds to read each slide', () =>
 });
 
 
-test('default homepage prioritizes product shelves while preserving saved merchant order', () => {
-  assert.deepEqual(mergeHomeSections([]).slice(0, 5).map((x) => x.id), ['hero', 'featured', 'bestsellers', 'discounts', 'testimonials']);
-  const custom = [{ id: 'bestsellers', enabled: false }, { id: 'hero', enabled: true }, { id: 'featured', enabled: true }];
+test('default order includes the pants shelf and later merchant reordering is preserved', () => {
+  const primary = ['hero', 'featured', 'featured-pants', 'categories', 'discounts', 'testimonials', 'limited'];
+  assert.deepEqual(mergeHomeSections([]).slice(0, 7).map((x) => x.id), primary);
+  const custom = [{ id: 'bestsellers', enabled: false }, { id: 'featured-pants', enabled: false }, { id: 'hero', enabled: true }, { id: 'featured', enabled: true }];
   const result = mergeHomeSections(custom);
   assert.deepEqual(result.filter((x) => custom.some((y) => y.id === x.id)), custom);
+});
+
+test('pants shelf uses a selected collection and has an admin collection picker', () => {
+  const fs = require('node:fs');
+  const page = fs.readFileSync('app/page.tsx', 'utf8');
+  const settings = fs.readFileSync('app/admin/(panel)/settings/client.tsx', 'utf8');
+  assert.match(page, /pantsSlug \? db\.collection\.findUnique/);
+  assert.match(page, /"featured-pants": cp\(pantsCol\)/);
+  assert.match(page, /pantsCol && pantsShelf\.length/);
+  assert.match(page, /encodeURIComponent\(pantsSlug\)/);
+  assert.match(settings, /id="pants-collection"/);
+  assert.match(settings, /pantsCollection: e\.target\.value/);
+  assert.match(settings, /admin\/catalog#collections/);
+  assert.match(fs.readFileSync('app/admin/(panel)/catalog/client.tsx', 'utf8'), /id="collections"/);
 });
 
 test('category shortcuts use real categories and honour visibility', () => {

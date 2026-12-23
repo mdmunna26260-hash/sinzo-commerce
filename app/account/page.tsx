@@ -4,7 +4,7 @@ import { getCategories } from "@/lib/catalog";
 import { navCats } from "@/lib/category-tree";
 import { getCustomerSessionFromRequest } from "@/lib/customer-auth";
 import { Header, Footer, Announcement } from "@/components/chrome";
-import { redirect } from "next/navigation";
+import GuestAccount from "./guest";
 import AccountClient from "./client";
 import { ALLOW_URL_TOKEN } from "@/lib/session-token";
 import { loyaltyCfg, pointsValue } from "@/lib/loyalty";
@@ -15,13 +15,20 @@ export const metadata = { title: "My Account" };
 export default async function AccountPage(props: { searchParams: Promise<{ ct?: string }> }) {
   const searchParams = await props.searchParams;
   const session = await getCustomerSessionFromRequest(undefined, searchParams?.ct);
-  if (!session) redirect("/login");
-  const customer = await db.customer.findUnique({ where: { id: session.id } });
-  if (!customer) redirect("/login");
-  const orders = await db.order.findMany({ where: { phone: customer.phone }, include: { items: true }, orderBy: { id: "desc" }, take: 50 });
+  const customer = session ? await db.customer.findUnique({ where: { id: session.id } }) : null;
   const s = await getSettings();
   const cfg = publicSettings(s);
   const cats = await getCategories();
+  if (!customer) return (
+    <>
+      <Announcement text={s.homepage?.announcement} />
+      <Header storeName={cfg.store?.name || "Store"} categories={navCats(cats)} />
+      <GuestAccount />
+      <Footer cfg={{ ...cfg, _nav: { categories: navCats(cats) } }} />
+    </>
+  );
+
+  const orders = await db.order.findMany({ where: { phone: customer.phone }, include: { items: true }, orderBy: { id: "desc" }, take: 50 });
   /* Rewards strip: points balance only. Referral invite codes removed from customer view. */
   const lcfg = loyaltyCfg(s as any);
   const rewards = {

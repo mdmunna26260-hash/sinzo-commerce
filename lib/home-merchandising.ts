@@ -38,12 +38,12 @@ export function pickLimitedProducts<T extends HomeMerchProduct>(products: T[], l
   return genuinelyLimited.slice(0, Math.max(0, limit));
 }
 
-/** Prefer products not already shown in an earlier enabled shelf. On a small
- * catalogue, fill up to four cards with repeats instead of leaving a shelf empty. */
+/** Prefer products not already shown in an earlier enabled shelf, then fill
+ * remaining slots with eligible products shown elsewhere (never twice in one shelf). */
 export function selectHomeShelves<T extends HomeMerchProduct>(
   sections: { id: string; enabled: boolean }[],
   candidates: Record<string, T[]>,
-  limit = 6,
+  limit = 8,
 ): Record<string, T[]> {
   const seen = new Set<number>();
   const selected: Record<string, T[]> = {};
@@ -52,7 +52,7 @@ export function selectHomeShelves<T extends HomeMerchProduct>(
     const eligible = candidates[id].filter((item) => item.preorder || item.stock > 0);
     const unique = eligible.filter((item, index) => eligible.findIndex((other) => other.id === item.id) === index);
     const fresh = unique.filter((item) => !seen.has(item.id)).slice(0, limit);
-    const repeatBudget = Math.max(0, Math.min(4, limit, unique.length) - fresh.length);
+    const repeatBudget = Math.max(0, Math.min(limit, unique.length) - fresh.length);
     selected[id] = [...fresh, ...unique.filter((item) => seen.has(item.id)).slice(0, repeatBudget)];
     selected[id].forEach((item) => seen.add(item.id));
   }

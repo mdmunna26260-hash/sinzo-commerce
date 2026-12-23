@@ -38,7 +38,7 @@ test('size guide uses real chart and selected-colour stock, handles unavailable 
   assert.match(guide, /result\.status === "uncertain"/);
   assert.match(guide, /disabled=\{result\.status !== "ok"\}/);
   assert.match(guide, /stockMap\[result\.size\]/);
-  assert.match(guide, /not guaranteed equivalents/);
+  assert.match(guide, /not a guaranteed fit/);
   assert.match(guide, /role="dialog" aria-modal="true"/);
   assert.match(guide, /event\.key === "Escape"/);
   assert.match(guide, /previous\.focus\(\)/);
@@ -54,8 +54,8 @@ test('size guide takes height in feet and inches and converts it for recommendat
 });
 
 
-test('size guide displays numeric and letter estimates but applies the actual stocked variant', () => {
-  assert.match(guide, /<small>Numeric<\/small><strong>\{result\.numericSize \|\| "—"\}<\/strong>/);
+test('size guide removes numeric estimates and applies the actual stocked variant', () => {
+  assert.doesNotMatch(guide, /result\.numericSize|<small>Numeric<\/small>/);
   assert.match(guide, /<small>Letter<\/small><strong>\{result\.alphaSize \|\| "—"\}<\/strong>/);
   assert.match(guide, /Product size: \{result\.size\}/);
   assert.match(guide, /result\.status === "ok" && \(stockMap\[result\.size\] \|\| 0\) > 0\) onApply\(result\.size\)/);
@@ -69,4 +69,33 @@ test('main images open from click or keyboard and suppress clicks following gest
     assert.match(source, /e\.key === "Enter" \|\| e\.key === " "/);
     assert.match(source, /role=\{[^\n]*"button"/);
   }
+});
+
+test('size guide displays no numeric equivalent while allowing a real numeric product size', () => {
+  const ts = require('typescript');
+  let recommendation = { status: 'ok', size: '32', alphaSize: 'M', numericSize: '34' };
+  let applied;
+  const mocks = {
+    react: { useState: value => [value, () => {}], useRef: value => ({ current: value }), useEffect: () => {} },
+    '@/lib/size-rec': { recommendSize: () => recommendation },
+  };
+  const module = { exports: {} };
+  const compiled = ts.transpileModule(guide, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+  new Function('require', 'module', 'exports', compiled)(id => mocks[id] || require(id), module, module.exports);
+  const render = () => {
+    const nodes = [], text = [];
+    const walk = n => { if (Array.isArray(n)) return n.forEach(walk); if (typeof n === 'string' || typeof n === 'number') { text.push(String(n)); return; } if (!n?.props) return; nodes.push(n); walk(n.props.children); };
+    walk(module.exports.default({ title: 'Pants', sizeChartHtml: null, sizes: ['32'], stockMap: { '32': 1 }, onClose() {}, onApply: size => { applied = size; } }));
+    return { nodes, text };
+  };
+  let ui = render();
+  assert.ok(ui.text.includes('M'));
+  assert.ok(ui.text.includes('32'));
+  assert.ok(!ui.text.includes('34'));
+  assert.ok(!ui.text.includes('Numeric'));
+  ui.nodes.find(n => n.type === 'button' && n.props.children === 'Apply').props.onClick();
+  assert.equal(applied, '32');
+  recommendation = { ...recommendation, status: 'oos' };
+  ui = render();
+  assert.equal(ui.nodes.find(n => n.type === 'button' && n.props.children === 'Apply').props.disabled, true);
 });

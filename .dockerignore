@@ -23,3 +23,7 @@ wa-session
 .cache
 scripts/_sandbox
 prisma/_sandbox.prisma
+
+# Local-only previews, fixtures and audit builds (never deploy)
+.local
+preview

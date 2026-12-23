@@ -9,8 +9,10 @@ import { ThemeIconToggle } from "./theme-toggle";
 import StoreSearch from "./store-search";
 import { telLink, waLink } from "@/lib/phone";
 import { normalizeAnnouncementCopy } from "@/lib/announcement-copy";
+import type { NavCategory } from "@/lib/category-tree";
+import MobileCategoryNav from "./mobile-category-nav";
 
-export type HeaderCfg = { storeName: string; announcement?: string; categories: { name: string; slug: string }[] };
+export type HeaderCfg = { storeName: string; announcement?: string; categories: NavCategory[] };
 
 export function Announcement({ text, className = "" }: { text?: string; className?: string }) {
   if (!text) return null;
@@ -90,7 +92,7 @@ function AdminDashLink() {
   );
 }
 
-export function Header({ storeName, categories }: { storeName: string; categories: { name: string; slug: string }[] }) {
+export function Header({ storeName, categories }: { storeName: string; categories: NavCategory[] }) {
   const { count, ready } = useCart();
   const openCart = useOpenCartDrawer();
   const path = usePathname();
@@ -220,7 +222,7 @@ export function Header({ storeName, categories }: { storeName: string; categorie
             </div>
             <nav className="mobile-nav" aria-label="Mobile navigation">
               <Link href="/products" onClick={() => setOpen(false)}>Shop All</Link>
-              {categories.slice(0, 6).map((c) => <Link prefetch key={c.slug} href={"/products?category=" + c.slug} onClick={() => setOpen(false)}>{c.name}</Link>)}
+              <MobileCategoryNav categories={categories} onNavigate={() => setOpen(false)} />
               <div className="mobile-nav-divider" />
               <Link href="/track" onClick={() => setOpen(false)}>Track Order</Link>
               <Link href="/account" onClick={() => setOpen(false)}>My Account</Link>
