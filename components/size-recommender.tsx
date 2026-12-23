@@ -54,7 +54,6 @@ export default function SizeRecommender({ title, categoryName, categorySlug, siz
             <div className="size-guide-suggestion">
               <span>Suggested size (approx.)</span>
               <div className="size-guide-values">
-                <div><small>Numeric</small><strong>{result.numericSize || "—"}</strong></div>
                 <div><small>Letter</small><strong>{result.alphaSize || "—"}</strong></div>
               </div>
               <small>Product size: {result.size}{result.status === "oos" ? " · Out of stock" : ""}</small>
@@ -62,7 +61,7 @@ export default function SizeRecommender({ title, categoryName, categorySlug, siz
             <button type="button" className="btn" disabled={result.status !== "ok"} onClick={() => { if (result.status === "ok" && (stockMap[result.size] || 0) > 0) onApply(result.size); }}>Apply</button>
           </>}
         </div>
-        <p className="size-guide-note">Numeric and letter sizes are approximate guides, not guaranteed equivalents. Apply selects the listed product size. Please check the size chart when available.</p>
+        <p className="size-guide-note">Letter size is an approximate guide, not a guaranteed fit. Apply selects the listed product size. Please check the size chart when available.</p>
       </div>
     </div>
   );

@@ -192,14 +192,15 @@ test('production URL tokens are disabled for both account and request paths', as
   assert.equal(customer.customerTokenFromRequest(new Request('https://store.test/api/auth/me?ct=' + token)), null);
   assert.equal(await customer.getCustomerSessionFromRequest(undefined, token), null);
 });
-test('customer APIs accept httpOnly cookies and refresh a stale phone from the DB', async () => {
-  const modules = authLoader({ customer: { findUnique: async () => ({ phone: '01812345678', name: 'Updated name' }) } });
+test('pre-pause customer cookies and URL tokens cannot access customer sessions', async () => {
+  let calls = 0;
+  const modules = authLoader({ customer: { findUnique: async () => { calls++; return { phone: '01812345678', name: 'Updated name' }; } } });
   const customer = modules('lib/customer-auth.ts');
   const token = customer.createCustomerToken({ id: 7, phone: '01712345678', name: 'Old name' });
-  const session = await customer.getCustomerSessionFromRequest(new Request('https://store.test/api/auth/me', { headers: { cookie: 'other=abc; sz_customer=' + encodeURIComponent(token) } }));
-  assert.equal(session.phone, '01812345678');
-  assert.equal(session.name, 'Updated name');
-  assert.equal(await customer.getCustomerSessionFromRequest(new Request('https://store.test/api/auth/me', { headers: { cookie: 'sz_customer=%zz' } })), null);
+  const session = await customer.getCustomerSessionFromRequest(new Request('https://store.test/api/auth/me', { headers: { cookie: 'sz_customer=' + encodeURIComponent(token) } }));
+  assert.equal(session, null);
+  assert.equal(await customer.getCustomerSessionFromRequest(undefined, token), null);
+  assert.equal(calls, 0);
 });
 test('2FA tickets are unique and cannot accept malformed account/version values', () => {
   const modules = authLoader({});

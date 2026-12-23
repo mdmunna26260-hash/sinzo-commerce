@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { CUSTOMER_ACCOUNTS_PAUSED, CUSTOMER_ACCOUNTS_PAUSED_MESSAGE } from "@/lib/customer-account-policy";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { createCustomerToken, customerCookie } from "@/lib/customer-auth";
@@ -8,6 +9,7 @@ import { normalizeBDPhone, isValidBDPhone } from "@/lib/phone";
 import { ALLOW_URL_TOKEN } from "@/lib/session-token";
 export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
+  if (CUSTOMER_ACCOUNTS_PAUSED) return NextResponse.json({ error: CUSTOMER_ACCOUNTS_PAUSED_MESSAGE }, { status: 503, headers: { "Cache-Control": "no-store" } });
   const ip = getClientIp(req);
   if (!rateLimit("custlogin:" + ip, 10, 10 * 60 * 1000)) return NextResponse.json({ error: "Too many attempts, try later." }, { status: 429 });
   try {

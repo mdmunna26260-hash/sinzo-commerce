@@ -544,7 +544,16 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
 
           {sizes.length > 0 && (
             <>
-              <div className="opt-label pdp-size-heading"><span>Size{size ? ` — ${size}` : ""}</span><div className="pdp-size-links"><button type="button" className="size-guide-link" onClick={() => setSizeGuide(true)}>Find my size</button>{(sizeChartHtml || sizeChartImage) && <button type="button" className="sizechart-link" onClick={() => setChart(true)}>Size chart</button>}</div></div>
+              <div className="opt-label pdp-size-heading">
+                <span>Size{size ? ` — ${size}` : ""}</span>
+                <div className="pdp-size-links">
+                  <button type="button" className="size-guide-link" onClick={() => setSizeGuide(true)}>Find my size</button>
+                  {(sizeChartHtml || sizeChartImage) && <button type="button" className="sizechart-link" onClick={() => setChart(true)}>
+                    <svg className="sizechart-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l6-6 12 12-6 6L3 9zM9 7l2 2M12 10l2 2M15 13l2 2" /></svg>
+                    Size chart
+                  </button>}
+                </div>
+              </div>
               <div className="pdp-size-grid"><div className="sizes" role="group" aria-label="Select size">
                 {sizes.map((s) => {
                   const stock = sizeStock[s] || 0;

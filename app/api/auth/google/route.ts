@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { CUSTOMER_ACCOUNTS_PAUSED, CUSTOMER_ACCOUNTS_PAUSED_MESSAGE } from "@/lib/customer-account-policy";
 import { getSettings, envFallback } from "@/lib/settings";
 import { rateLimit } from "@/lib/auth";
 import { getClientIp } from "@/lib/ua";
@@ -25,6 +26,7 @@ function publicBase(req: Request): string {
    The redirect URI to register in Google Console is exactly:
        https://YOUR-DOMAIN/api/auth/google/callback                                */
 export async function GET(req: Request) {
+  if (CUSTOMER_ACCOUNTS_PAUSED) return NextResponse.json({ error: CUSTOMER_ACCOUNTS_PAUSED_MESSAGE }, { status: 503, headers: { "Cache-Control": "no-store" } });
   /* Before getSettings(), so a flood never reaches Postgres. 40/10min per IP: a shopper clicks
      "Continue with Google" once or twice, while the budget still absorbs a whole office or a
      carrier-grade NAT pool (routine on BD mobile data) sharing one address. Redirect rather than

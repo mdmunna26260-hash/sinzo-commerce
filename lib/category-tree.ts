@@ -20,15 +20,15 @@ export function buildCategoryTree<T extends CatLike>(cats: T[]): CatNode<T>[] {
   for (const node of byId.values()) {
     if (node.parentId && byId.has(node.parentId)) {
       const parent = byId.get(node.parentId)!;
-      node.level = parent.level + 1;
       parent.children.push(node);
     } else {
       roots.push(node);
     }
   }
-  const setPath = (n: CatNode<T>) => {
-    n.path = n.level === 1 ? n.name : `${byId.get(n.parentId!)!.path} › ${n.name}`;
-    for (const ch of n.children) setPath(ch);
+  const setPath = (n: CatNode<T>, level = 1, parentPath = "") => {
+    n.level = level;
+    n.path = parentPath ? `${parentPath} › ${n.name}` : n.name;
+    for (const ch of n.children) setPath(ch, level + 1, n.path);
   };
   for (const r of roots) setPath(r);
   // position (admin reorder) first, then name — position is 0 for legacy rows
@@ -66,18 +66,34 @@ export function categoryPathLabel(cats: CatLike[], id: number): string {
   return flat.find((c) => c.id === id)?.path || "";
 }
 
-/** Nav/header/pill friendly list: tree-ordered, children indented with "↳ ". */
-export function navCats<T extends CatLike>(cats: T[]): { name: string; slug: string }[] {
+/** Nav labels stay compatible with the desktop header and filters; identity and
+ * parent information let the mobile drawer preserve the actual hierarchy. */
+export type NavCategory = { name: string; slug: string; id?: number; parentId?: number | null; rawName?: string; position?: number };
+export function navCats<T extends CatLike>(cats: T[]): NavCategory[] {
   return flattenCategoryTree(cats).map((c) => ({
     name: c.level > 1 ? "↳ ".repeat(c.level - 1) + c.name : c.name,
+    rawName: c.name,
     slug: c.slug,
+    id: c.id,
+    parentId: c.parentId ?? null,
+    position: c.position,
   }));
 }
 
-/** The shop category filter includes the selected category and its direct children.
- * Keep the pill counts based on the same IDs so the two never disagree. */
+/** Selecting a category includes all its descendants. Counts and product queries
+ * use the same scope; the seen set also prevents malformed cycles from looping. */
 export function shopCategoryIds(cats: IdParent[], id: number): number[] {
-  return [id, ...cats.filter((category) => category.parentId === id && category.id !== id).map((category) => category.id)];
+  const ids = [id];
+  const seen = new Set(ids);
+  for (let i = 0; i < ids.length; i++) {
+    for (const category of cats) {
+      if (category.parentId === ids[i] && !seen.has(category.id)) {
+        seen.add(category.id);
+        ids.push(category.id);
+      }
+    }
+  }
+  return ids;
 }
 
 /** Roll up active-product counts using the exact same scope as the shop filter.

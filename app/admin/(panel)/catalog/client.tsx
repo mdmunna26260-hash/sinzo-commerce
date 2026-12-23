@@ -205,7 +205,7 @@ export default function CatalogClient({ categories, collections, products }: any
           </div>
         </div>
         {/* COLLECTIONS */}
-        <div className="acard">
+        <div className="acard" id="collections">
           <div className="acard-h"><h3>Collections ({collections.length})</h3></div>
           <div className="tbl-scroll">
           <table className="tbl">

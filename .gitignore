@@ -47,3 +47,7 @@ scripts/_sandbox/
 public/uploads/wa/
 .next-prod
 
+
+# Local-only previews, fixtures and audit builds (never deploy)
+/.local/
+/preview/

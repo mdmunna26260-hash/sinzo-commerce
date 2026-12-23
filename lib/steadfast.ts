@@ -1,5 +1,5 @@
 import { acquireOutbound } from "./outbound-budget";
-import { CourierAccount } from "./courier-account";
+import { CourierAccount, isCourierAccount } from "./courier-account";
 import { courierCollectAmount } from "./courier-order";
 import { getSettings, envFallback } from "./settings";
 
@@ -9,11 +9,13 @@ import { getSettings, envFallback } from "./settings";
 type Cfg = { apiUrl: string; apiKey: string; secretKey: string; configured: boolean };
 
 export async function steadfastCfg(account: CourierAccount = "primary"): Promise<Cfg> {
+  if (!isCourierAccount(account)) throw new Error("Invalid Steadfast account");
   const s = envFallback(await getSettings());
   const c = s.courier || {};
   const apiUrl = c.apiUrl || "https://portal.packzy.com/api/v1";
-  const apiKey = (account === "secondary" ? c.secondApiKey : c.apiKey) || "";
-  const secretKey = (account === "secondary" ? c.secondSecretKey : c.secretKey) || "";
+  // Each slot has its own credentials. Never use account 1 for an unconfigured slot.
+  const apiKey = (account === "tertiary" ? c.thirdApiKey : account === "secondary" ? c.secondApiKey : c.apiKey) || "";
+  const secretKey = (account === "tertiary" ? c.thirdSecretKey : account === "secondary" ? c.secondSecretKey : c.secretKey) || "";
   return { apiUrl: apiUrl.replace(/\/+$/, ""), apiKey, secretKey, configured: !!(apiKey && secretKey) };
 }
 function authHeaders(cfg: { apiKey: string; secretKey: string }) {

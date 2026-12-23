@@ -5,6 +5,7 @@ import { adminWorkflowHref } from "@/lib/admin-workflow";
 import { ALLOW_URL_TOKEN } from "@/lib/session-token";
 import { requireAdmin, can } from "@/lib/auth";
 import Link from "next/link";
+import { dhakaDayStart, STORE_TIME_ZONE } from "@/lib/dhaka-time";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Dashboard" };
@@ -23,30 +24,19 @@ const IC = {
   box: <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /></svg>,
 };
 
-/* tiny line sparkline for KPI cards */
-function Spark({ data, up }: { data: number[]; up: boolean }) {
-  if (data.length < 2) return null;
-  const max = Math.max(...data, 1);
-  const W = 120, H = 30;
-  const pts = data.map((v, i) => `${((i / (data.length - 1)) * W).toFixed(1)},${(H - 3 - (v / max) * (H - 6)).toFixed(1)}`).join(" ");
-  return (
-    <svg className="k-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
-      <polyline points={pts} fill="none" stroke={up ? "var(--ad-green)" : "var(--ad-red)"} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" opacity=".8" />
-    </svg>
-  );
-}
-
 /* modern gradient area chart (pure SVG — no chart lib) */
 function AreaChart({ days }: { days: { label: string; total: number }[] }) {
   const W = 600, H = 170, P = 10;
-  const max = Math.max(...days.map((d) => d.total), 1);
+  const maxTotal = Math.max(...days.map((d) => d.total), 0);
+  const max = Math.max(maxTotal, 1);
   const x = (i: number) => P + (i / (days.length - 1)) * (W - 2 * P);
   const y = (v: number) => H - P - (v / max) * (H - 2 * P - 16);
   const line = days.map((d, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(d.total).toFixed(1)}`).join(" ");
   const area = `${line} L${x(days.length - 1).toFixed(1)},${H - P} L${x(0).toFixed(1)},${H - P} Z`;
   return (
     <>
-      <svg className="achart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+      <div className="dashboard-chart-scale"><span>Peak {money(maxTotal)}</span><span>Baseline ৳0</span></div>
+      <svg className="achart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Daily order totals for the last 14 days. Detailed values are available below.">
         <defs>
           <linearGradient id="adArea" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--ad-accent)" stopOpacity=".18" />
@@ -69,13 +59,14 @@ function AreaChart({ days }: { days: { label: string; total: number }[] }) {
         <span>{days[Math.floor(days.length / 2)]?.label}</span>
         <span>{days[days.length - 1]?.label}</span>
       </div>
+      <details className="dashboard-chart-details"><summary>View daily totals</summary><ul>{days.map((day, i) => <li key={i}><span>{day.label}</span><strong>{money(day.total)}</strong></li>)}</ul></details>
     </>
   );
 }
 
 function Delta({ now, prev, sub }: { now: number; prev: number; sub?: string }) {
   if (prev === 0 && now === 0) return <div className="k-delta flat">— <span className="vs">{sub}</span></div>;
-  if (prev === 0) return <div className="k-delta up">▲ +100% <span className="vs">{sub}</span></div>;
+  if (prev === 0) return <div className="k-delta flat">No previous value <span className="vs">{sub}</span></div>;
   const pct = ((now - prev) / prev) * 100;
   const up = pct >= 0;
   return <div className={"k-delta " + (up ? "up" : "down")}>{up ? "▲" : "▼"} {Math.abs(pct).toFixed(1)}% <span className="vs">{sub}</span></div>;
@@ -92,18 +83,20 @@ export default async function Dashboard(props: { searchParams: Promise<any> }) {
   const productsAllowed = can(user, "products");
   const customersAllowed = can(user, "customers");
 
-  const startToday = new Date();startToday.setHours(0, 0, 0, 0);
-  const startYesterday = new Date(startToday);startYesterday.setDate(startYesterday.getDate() - 1);
+  const now = new Date();
+  const startToday = dhakaDayStart(now);
+  const startTomorrow = dhakaDayStart(now, 1);
+  const startYesterday = dhakaDayStart(now, -1);
   const start7 = new Date(Date.now() - 7 * 86400000);
   const start14 = new Date(Date.now() - 14 * 86400000);
   const valid = { status: { notIn: ["CANCELLED"] } };
 
   const [todayAgg, weekAgg, allAgg, todayCount, allCount, customerCount, deliveredCount, cancelledCount, recentOrders, topProducts,
     yesterdayAgg, prev7Agg, weekCount, prev7Count, work] = await Promise.all([
-    db.order.aggregate({ where: { ...valid, createdAt: { gte: startToday } }, _sum: { total: true } }),
+    db.order.aggregate({ where: { ...valid, createdAt: { gte: startToday, lt: startTomorrow } }, _sum: { total: true } }),
     db.order.aggregate({ where: { ...valid, createdAt: { gte: start7 } }, _sum: { total: true } }),
     db.order.aggregate({ where: valid, _sum: { total: true } }),
-    db.order.count({ where: { createdAt: { gte: startToday } } }),
+    db.order.count({ where: { createdAt: { gte: startToday, lt: startTomorrow } } }),
     db.order.count(),
     customersAllowed ? db.customer.count() : Promise.resolve(0),
     db.order.count({ where: { status: "DELIVERED" } }),
@@ -125,13 +118,13 @@ export default async function Dashboard(props: { searchParams: Promise<any> }) {
 
   // sales chart: last 14 days
   const days: { label: string; total: number }[] = [];
-  const chartStart = new Date(Date.now() - 13 * 86400000);chartStart.setHours(0, 0, 0, 0);
-  const ordersInRange = await db.order.findMany({ where: { createdAt: { gte: chartStart }, status: { notIn: ["CANCELLED"] } }, select: { createdAt: true, total: true } });
+  const chartStart = dhakaDayStart(now, -13);
+  const ordersInRange = await db.order.findMany({ where: { createdAt: { gte: chartStart, lt: startTomorrow }, status: { notIn: ["CANCELLED"] } }, select: { createdAt: true, total: true } });
   for (let i = 0; i < 14; i++) {
-    const d = new Date(chartStart.getTime() + i * 86400000);
-    const next = new Date(d.getTime() + 86400000);
+    const d = dhakaDayStart(now, i - 13);
+    const next = dhakaDayStart(now, i - 12);
     const total = ordersInRange.filter((o) => o.createdAt >= d && o.createdAt < next).reduce((a, o) => a + o.total, 0);
-    days.push({ label: d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }), total });
+    days.push({ label: d.toLocaleDateString("en-GB", { timeZone: STORE_TIME_ZONE, day: "numeric", month: "short" }), total });
   }
   const sum14 = days.reduce((a, d) => a + d.total, 0);
 
@@ -147,7 +140,7 @@ export default async function Dashboard(props: { searchParams: Promise<any> }) {
   return (
     <section className="dashboard-page" aria-label="Store dashboard">
       <div className="admin-top">
-        <div><h1>Dashboard</h1><div className="who">Welcome back, {user.name} · {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</div></div>
+        <div><h1>Dashboard</h1><div className="who">Welcome back, {user.name} · {new Date().toLocaleDateString("en-GB", { timeZone: STORE_TIME_ZONE, weekday: "long", day: "numeric", month: "long" })}</div></div>
         <div className="admin-actions">
           <Link className="abtn" href="/" target="_blank">View Website</Link>
           {productsAllowed && <Link className="abtn" href={tk("/admin/products?new=1")}>+ Add Product</Link>}
@@ -157,44 +150,70 @@ export default async function Dashboard(props: { searchParams: Promise<any> }) {
 
       <DashboardWork counts={work} productsAllowed={productsAllowed} token={t} />
 
-      {/* KPI row 1 — sales with trends */}
-      <div className="kpis">
+      <div className="dashboard-section-heading"><div><p className="dashboard-work-eyebrow">Store performance</p><h2>Sales overview</h2></div></div>
+      <p className="dashboard-metric-note">Order totals exclude cancelled orders but include unpaid and returned orders; they are not confirmed payments. Today and daily chart use Asia/Dhaka time.</p>
+      <div className="kpis dashboard-sales">
         <div className="kpi">
           <div className="k-top"><div className="k-label">Today's Sales</div><div className="k-ic indigo">{IC.banknote}</div></div>
           <div className="k-val">{money(today)}</div>
-          <div className="k-sub">{todayCount} order{todayCount !== 1 ? "s" : ""} today</div>
-          <Delta now={today} prev={yesterday} sub="vs yesterday" />
-          <Spark data={days.map((d) => d.total)} up={today >= yesterday} />
+          <div className="k-sub">{todayCount} order{todayCount !== 1 ? "s" : ""} created today · all statuses</div>
+          <Delta now={today} prev={yesterday} sub="vs full yesterday" />
         </div>
         <div className="kpi">
           <div className="k-top"><div className="k-label">7-Day Sales</div><div className="k-ic violet">{IC.chart}</div></div>
           <div className="k-val">{money(week)}</div>
-          <div className="k-sub">{weekCount} orders · last 7 days</div>
+          <div className="k-sub">{weekCount} non-cancelled orders · rolling 7 days</div>
           <Delta now={week} prev={prevWeek} sub="vs prev 7 days" />
-          <Spark data={days.map((d) => d.total)} up={week >= prevWeek} />
         </div>
         <div className="kpi">
           <div className="k-top"><div className="k-label">Total Sales</div><div className="k-ic blue">{IC.bag}</div></div>
           <div className="k-val">{money(total)}</div>
-          <div className="k-sub">{allCount} orders all-time</div>
+          <div className="k-sub">{allCount} orders all-time · all statuses</div>
         </div>
         <div className="kpi">
           <div className="k-top"><div className="k-label">Avg Order Value</div><div className="k-ic cyan">{IC.hash}</div></div>
           <div className="k-val">{money(aov)}</div>
-          <div className="k-sub">all-time</div>
+          <div className="k-sub">All-time sales ÷ all orders, including cancelled</div>
           <Delta now={aov7} prev={aovPrev7} sub="7-day vs prev 7-day" />
         </div>
       </div>
 
-      {/* KPI row 2 — operational counts */}
-      <div className="stat-strip dash-strip">
-        <div className="kpi"><div className="k-top"><div className="k-label">Pending Orders</div><div className="k-ic amber">{IC.clock}</div></div><div className="k-val">{work.pending ?? "--"}</div><div className="k-sub">needs confirmation</div></div>
-        <div className="kpi"><div className="k-top"><div className="k-label">Delivered</div><div className="k-ic green">{IC.check}</div></div><div className="k-val">{deliveredCount}</div><div className="k-sub">completed</div></div>
+      <div className="stat-strip dash-strip dashboard-summary" aria-label="Store totals">
+        <div className="kpi"><div className="k-top"><div className="k-label">Delivered</div><div className="k-ic green">{IC.check}</div></div><div className="k-val">{deliveredCount}</div><div className="k-sub">current status · all-time</div></div>
         <div className="kpi"><div className="k-top"><div className="k-label">Cancelled / Returned</div><div className="k-ic red">{IC.x}</div></div><div className="k-val">{cancelledCount}</div><div className="k-sub">all-time</div></div>
         {customersAllowed && <div className="kpi"><div className="k-top"><div className="k-label">Customers</div><div className="k-ic indigo">{IC.user}</div></div><div className="k-val">{customerCount}</div><div className="k-sub">total</div></div>}
-        {productsAllowed && <div className="kpi"><div className="k-top"><div className="k-label">Low Stock</div><div className="k-ic amber">{IC.box}</div></div><div className="k-val">{work.stock ?? "--"}</div><div className="k-sub">{work.stock === null ? "count unavailable" : work.stock ? "needs restock" : "all good"}</div></div>}
       </div>
 
+      <div className="acard dashboard-recent">
+        <div className="acard-h"><h3>Recent Orders</h3><Link className="abtn sm" href={tk("/admin/orders")}>All orders</Link></div>
+        <div className="tbl-scroll tbl-sticky dashboard-orders-scroll">
+          <table className="tbl dashboard-orders-table">
+            <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th><th>Risk</th><th></th></tr></thead>
+            <tbody>
+              {recentOrders.length === 0 && <tr><td colSpan={7} style={{ color: "var(--ad-mute)" }}>No orders yet — place a test order from the storefront!</td></tr>}
+              {recentOrders.map((o) => (
+                <tr key={o.id}>
+                  <td data-label="Order">
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      {o.items[0]?.image ? <img src={o.items[0].image} alt="" /> : <div style={{ width: 38, height: 48, borderRadius: 6, background: "var(--ad-line-soft)", flex: "none" }} />}
+                      <div>
+                        <b>{o.code}</b>
+                        <div style={{ fontSize: 12, color: "var(--ad-mute)" }}>{new Date(o.createdAt).toLocaleString("en-GB", { timeZone: STORE_TIME_ZONE, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td data-label="Customer">{o.name}<br /><span style={{ color: "var(--ad-mute)", fontSize: 12 }}>{o.phone}</span></td>
+                  <td data-label="Items">{o.items.length}</td>
+                  <td data-label="Total" style={{ fontVariantNumeric: "tabular-nums" }}><b>{money(o.total)}</b></td>
+                  <td data-label="Status"><span className={"pill " + o.status}>{o.status}</span></td>
+                  <td data-label="Risk"><span className={"risk-badge risk-" + o.riskLevel}>{o.riskLevel}</span></td>
+                  <td data-label="Action"><Link className="abtn sm" href={tk("/admin/orders/" + o.id)}>Open</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
       <div className="adm-split adm-split-dash">
         <div className="acard">
           <div className="acard-h">
@@ -206,7 +225,7 @@ export default async function Dashboard(props: { searchParams: Promise<any> }) {
           </div>
         </div>
         <div className="acard">
-          <div className="acard-h"><h3>Top Products</h3></div>
+          <div className="acard-h"><h3>Top Products</h3><span className="dashboard-chart-caption">All orders · all-time</span></div>
           <div className="acard-b tbl-scroll" style={{ padding: 0 }}>
             <table className="tbl">
               <thead><tr><th>Product</th><th style={{ textAlign: "right" }}>Units</th></tr></thead>
@@ -229,36 +248,6 @@ export default async function Dashboard(props: { searchParams: Promise<any> }) {
         </div>
       </div>
 
-      <div className="acard" style={{ marginTop: 16 }}>
-        <div className="acard-h"><h3>Recent Orders</h3><Link className="abtn sm" href={tk("/admin/orders")}>All orders</Link></div>
-        <div className="tbl-scroll tbl-sticky">
-          <table className="tbl">
-            <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th><th>Risk</th><th></th></tr></thead>
-            <tbody>
-              {recentOrders.length === 0 && <tr><td colSpan={7} style={{ color: "var(--ad-mute)" }}>No orders yet — place a test order from the storefront!</td></tr>}
-              {recentOrders.map((o) => (
-                <tr key={o.id}>
-                  <td>
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      {o.items[0]?.image ? <img src={o.items[0].image} alt="" /> : <div style={{ width: 38, height: 48, borderRadius: 6, background: "var(--ad-line-soft)", flex: "none" }} />}
-                      <div>
-                        <b>{o.code}</b>
-                        <div style={{ fontSize: 12, color: "var(--ad-mute)" }}>{new Date(o.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td>{o.name}<br /><span style={{ color: "var(--ad-mute)", fontSize: 12 }}>{o.phone}</span></td>
-                  <td>{o.items.length}</td>
-                  <td style={{ fontVariantNumeric: "tabular-nums" }}><b>{money(o.total)}</b></td>
-                  <td><span className={"pill " + o.status}>{o.status}</span></td>
-                  <td><span className={"risk-badge risk-" + o.riskLevel}>{o.riskLevel}</span></td>
-                  <td><Link className="abtn sm" href={tk("/admin/orders/" + o.id)}>Open</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
     </section>
   );
 }

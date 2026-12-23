@@ -8,8 +8,11 @@ import { accountFromClaim, CourierAccount, courierAccountLabel, isCourierAccount
 export async function bookedCourierAccount(id: number, courierName?: string | null): Promise<CourierAccount> {
   const row = await db.setting.findUnique({ where: { key: `security.courier-booking.${id}` }, select: { value: true } });
   const account = accountFromClaim(row?.value);
-  // Account 2 is visible on new orders; never silently query Account 1 if its claim was lost.
-  if (courierName === "Steadfast (Account 2)" && account !== "secondary") throw new Error("Courier account record missing or inconsistent; reconcile before tracking.");
+  // A labelled booking must agree with its claim. Legacy unlabelled parcels
+  // remain Account 1, but a lost Account 2/3 claim must never fall back to 1.
+  const labelled: CourierAccount | null = courierName === "Steadfast (Account 1)" ? "primary"
+    : courierName === "Steadfast (Account 2)" ? "secondary" : courierName === "Steadfast (Account 3)" ? "tertiary" : null;
+  if (labelled && labelled !== account) throw new Error("Courier account record missing or inconsistent; reconcile before tracking.");
   return account;
 }
 

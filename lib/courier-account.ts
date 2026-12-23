@@ -1,10 +1,10 @@
 /** Fixed slots: never repurpose a slot for a different merchant while parcels exist. */
-export type CourierAccount = "primary" | "secondary";
+export type CourierAccount = "primary" | "secondary" | "tertiary";
 export function isCourierAccount(value: unknown): value is CourierAccount {
-  return value === "primary" || value === "secondary";
+  return value === "primary" || value === "secondary" || value === "tertiary";
 }
 export function courierAccountLabel(account: CourierAccount): string {
-  return account === "secondary" ? "Account 2" : "Account 1";
+  return account === "tertiary" ? "Account 3" : account === "secondary" ? "Account 2" : "Account 1";
 }
 
 /** Legacy claims predate account selection and were all booked on account 1. */

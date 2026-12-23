@@ -14,7 +14,7 @@ export function mergeSettingsValue(current: unknown, incoming: unknown): any {
 }
 
 const SECRET_PATHS = [
-  ["courier", "apiKey"], ["courier", "secretKey"], ["courier", "secondApiKey"], ["courier", "secondSecretKey"], ["courier", "stfPassword"], ["courier", "fraudApiKey"],
+  ["courier", "apiKey"], ["courier", "secretKey"], ["courier", "secondApiKey"], ["courier", "secondSecretKey"], ["courier", "thirdApiKey"], ["courier", "thirdSecretKey"], ["courier", "stfPassword"], ["courier", "fraudApiKey"],
   ["integrations", "metaAccessToken"], ["integrations", "tiktokAccessToken"], ["integrations", "googleClientSecret"], ["integrations", "turnstileSecretKey"],
   ["notifications", "telegramBotToken"], ["notifications", "waBridgeKey"],
   ["notifications", "smtp", "pass"], ["notifications", "sms", "apiKey"],

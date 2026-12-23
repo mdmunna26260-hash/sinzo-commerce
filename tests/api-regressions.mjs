@@ -106,13 +106,10 @@ try {
   const publicCustomers = await expectRedirect('customer admin page is private without a session', '/admin/customers', '');
   check('unauthenticated customer page redirects to login', redirected(publicCustomers, '/admin/login'));
   const customerPhone = await freshPhone();
-  const register = await expect('customer registration succeeds', '/api/auth/register', { json: { name: 'Regression Customer', phone: customerPhone, password: 'Local-fixture-pass-2026' } }, 200);
-  const customerCookie = cookieOf(register, 'sz_customer'); assert.ok(customerCookie);
-  const me = await expect('customer cookie alone authenticates profile/prefill', '/api/auth/me', { cookie: customerCookie }, 200);
-  check('customer prefill returns the signed-in phone', me.body?.customer?.phone === customerPhone);
-  await expect('customer cookie alone can save a profile', '/api/account/update', { cookie: customerCookie, json: { name: 'Updated Regression Customer', address: 'House 12, Road 10, Dhaka' } }, 200);
-  await expect('a customer token in the admin cookie is refused', '/api/admin/products', { cookie: customerCookie.replace('sz_customer=', 'sz_session=') }, 401);
-  await expectRedirect('a customer token cannot open admin data pages', '/admin/customers', customerCookie.replace('sz_customer=', 'sz_session='));
+  await expect('customer registration is temporarily paused', '/api/auth/register', { json: { name: 'Regression Customer', phone: customerPhone, password: 'Local-fixture-pass-2026' } }, 503);
+  await expect('customer login is temporarily paused', '/api/auth/login', { json: { phone: customerPhone, password: 'Local-fixture-pass-2026' } }, 503);
+  await expect('customer profile requires a valid unpaused session', '/api/auth/me', { cookie: '' }, 401);
+  await expect('customer profile changes are unavailable', '/api/account/update', { cookie: '', json: { phone: customerPhone } }, 401);
 
   const roles = await db.user.create({ data: { email: tag + '@roles.test', name: tag, password: await bcrypt.hash('Local-role-fixture-2026', 10), role: 'PRODUCT_MANAGER' } }); userIds.push(roles.id);
   const roleLogin = await request('/api/admin/login', { json: { email: roles.email, password: 'Local-role-fixture-2026' }, cookie: '' });

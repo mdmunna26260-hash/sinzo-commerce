@@ -334,7 +334,7 @@ export default function CheckoutPage() {
   };
 
   const placeOrder = async () => {
-    if (busy || cbusy || recoveryStage === "choice") return;
+    if (busy || cbusy || orderInFlight.current || recoveryStage === "choice") return;
     if (payment !== "COD" && trxId.trim().length < 6) {
       // open the card so the field the customer forgot is on screen, then say it inline
       setOnlineOpen(true);

@@ -62,9 +62,17 @@ test('reset password atomically consumes an unexpired token and revokes sessions
 
 test('enabled 2FA with missing secret cannot fall back to password-only login', async () => {
   const user = { id: 1, email: 'admin@example.test', name: 'Admin', role: 'ADMIN', active: true, password: bcrypt.hashSync('correct-password', 4), twoFactorEnabled: true, twoFactorSecret: null, sessionVersion: 0 };
-  const load = loader({ ...response, '@/lib/db': { db: { user: { findFirst: async () => user } } }, '@/lib/ua': { getClientIp: () => '127.0.0.1' }, '@/lib/auth': { rateLimit: () => true, rateLimitPeek: () => true, rateLimitHit() {}, rateLimitReset() {}, logAudit: async () => {}, createToken: () => { throw Error('must not issue token'); }, sessionTicket: () => { throw Error('must not issue ticket'); } } }, prod);
+  const load = loader({ ...response, '@/lib/turnstile': { verifyTurnstile: async () => true }, '@/lib/db': { db: { user: { findFirst: async () => user } } }, '@/lib/ua': { getClientIp: () => '127.0.0.1' }, '@/lib/auth': { rateLimit: () => true, rateLimitPeek: () => true, rateLimitHit() {}, rateLimitReset() {}, logAudit: async () => {}, createToken: () => { throw Error('must not issue token'); }, sessionTicket: () => { throw Error('must not issue ticket'); } } }, prod);
   const result = await load('app/api/admin/login/route.ts').POST(request('/api/admin/login', { email: user.email, password: 'correct-password' }));
   assert.equal(result.status, 403); assert.equal(result.body.ok, undefined);
+});
+
+test('admin login rejects failed Turnstile verification before credential lookup', async () => {
+  let lookedUp = false;
+  const load = loader({ ...response, '@/lib/turnstile': { verifyTurnstile: async () => false }, '@/lib/db': { db: { user: { findFirst: async () => { lookedUp = true; } } } }, '@/lib/ua': { getClientIp: () => '127.0.0.1' }, '@/lib/auth': { rateLimit: () => true } }, prod);
+  const result = await load('app/api/admin/login/route.ts').POST(request('/api/admin/login', { email: 'admin@example.test', password: 'password', turnstileToken: 'invalid' }));
+  assert.equal(result.status, 403);
+  assert.equal(lookedUp, false);
 });
 
 test('2FA settings require password, prevent replacing enabled 2FA, and protect logout-all token', async () => {

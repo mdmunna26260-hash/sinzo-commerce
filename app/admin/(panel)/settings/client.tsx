@@ -6,11 +6,12 @@ import { mergeHomeSections } from "@/lib/home-sections";
 import { SETTINGS_SECTIONS, SETTINGS_GROUP_LABELS, changedSettingsGroups } from "@/lib/settings-workflow";
 import { maskAdminSettings } from "@/lib/settings-values";
 import { MAX_HERO_SLIDES } from "@/lib/home-hero";
+import type { CourierAccount } from "@/lib/courier-account";
 
 const TABS = ["Store", "Theme", "Homepage Layout", "Shipping", "Policies", "Courier", "Checkout & Fraud", "Notifications", "SEO & Maintenance"];
 
 
-function CourierTestBadge({ account = "primary" }: { account?: "primary" | "secondary" }) {
+function CourierTestBadge({ account = "primary" }: { account?: CourierAccount }) {
   const [state, setState] = useState<{ busy: boolean; msg: string; ok: boolean }>({ busy: false, msg: "", ok: false });
   const testLock = useRef(false);
   const test = async () => {
@@ -90,7 +91,7 @@ function TestSmsBtn() {
 
 const SECTION_LABELS: Record<string, string> = {
   hero: "Hero Carousel", values: "Value Props (COD / delivery / returns)", quicklinks: "Category & Section Quick Links",
-  featured: "Featured Collection", categories: "Shop by Category", discounts: "Discount Products (automatic)",
+  featured: "Featured Collection", "featured-pants": "Created for you (Pants)", categories: "Shop by Category", discounts: "Discount Products (automatic)",
   promo: "Promo Banner", bestsellers: "Best Sellers", limited: "Limited Availability (live stock)",
   recently: "Recently Viewed (personalised)", testimonials: "Reviews",
 };
@@ -487,6 +488,20 @@ export default function SettingsClient({ groups, user, userCount, hasCourier, co
             </div>
           </div>
           <div className="acard" style={{ marginTop: 16 }}>
+            <div className="acard-h"><h3>Created for you (Pants)</h3></div>
+            <div className="acard-b form-grid">
+              <div className="af full"><label htmlFor="pants-collection">Pants collection</label>
+                <select id="pants-collection" value={g.homepage?.pantsCollection || ""} onChange={(e) => setG({ ...g, homepage: { ...g.homepage, pantsCollection: e.target.value } })}>
+                  <option value="">— Select a collection —</option>
+                  {g.homepage?.pantsCollection && !collections.some((c: any) => c.slug === g.homepage.pantsCollection) && <option value={g.homepage.pantsCollection}>Previously selected collection unavailable</option>}
+                  {collections.map((c: any) => <option key={c.slug} value={c.slug}>{c.title} (/{c.slug})</option>)}
+                </select>
+              </div>
+              <div className="full" style={{ fontSize: 12.5, color: "var(--muted)" }}>Create or edit a collection and add products in <a href={withToken("/admin/catalog#collections")}>Categories &amp; Collections</a>, then select it here and save. The section appears when it has eligible products (up to 8).</div>
+              <div className="full">{saveBtn("homepage")}</div>
+            </div>
+          </div>
+          <div className="acard" style={{ marginTop: 16 }}>
             <div className="acard-h"><h3>Featured Collection</h3></div>
             <div className="acard-b form-grid">
               <div className="af full"><label>Featured collection</label>
@@ -540,7 +555,7 @@ export default function SettingsClient({ groups, user, userCount, hasCourier, co
 
       {tab === "Courier" && (
         <>
-          {!hasCourier && <div className="cfg-note">⚠ Steadfast is <b>NOT CONFIGURED</b> — enter your API Key &amp; Secret Key below. Until then, "Send to Steadfast" will show a configuration warning instead of fake success.</div>}
+          {!hasCourier && <div className="cfg-note">⚠ Steadfast <b>Account 1</b> is not configured. Enter its API Key &amp; Secret below to use it; Accounts 2 and 3 can be configured separately.</div>}
           {hasCourier && <CourierTestBadge />}
           <div className="acard"><div className="acard-h"><h3>Steadfast Courier — Account 1</h3></div>
             <div className="acard-b form-grid">
@@ -560,6 +575,15 @@ export default function SettingsClient({ groups, user, userCount, hasCourier, co
               <SettingsField groups={g} onChange={setG} k="secondSecretKey" label="Account 2 Secret Key" type="password" group="courier" />
               <div className="full">{saveBtn("courier")}</div>
               <div className="full"><CourierTestBadge account="secondary" /></div>
+            </div>
+          </div>
+          <div className="acard" style={{ marginTop: 16 }}><div className="acard-h"><h3>Steadfast Courier — Account 3</h3></div>
+            <div className="acard-b form-grid">
+              <div className="full" style={{ fontSize: 12.5, color: "var(--muted)" }}>Alada merchant-er API credentials din. API URL and delivery charges are shared. Save first, then test. Booking-er por ei slot onno merchant-er jonno replace korben na.</div>
+              <SettingsField groups={g} onChange={setG} k="thirdApiKey" label="Account 3 API Key" type="password" group="courier" />
+              <SettingsField groups={g} onChange={setG} k="thirdSecretKey" label="Account 3 Secret Key" type="password" group="courier" />
+              <div className="full">{saveBtn("courier")}</div>
+              <div className="full"><CourierTestBadge account="tertiary" /></div>
             </div>
           </div>
           <div className="acard" style={{ marginTop: 16 }}><div className="acard-h"><h3>Steadfast FREE Fraud Check</h3>

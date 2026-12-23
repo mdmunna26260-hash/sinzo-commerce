@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loader } = require('./load-ts.cjs');
-const { flattenCategoryTree } = loader()('lib/category-tree.ts');
+const { flattenCategoryTree, navCats } = loader()('lib/category-tree.ts');
 
 const cats = [
   { id: 1, name: 'Alpha', slug: 'a', parentId: null, position: 2 },
@@ -58,4 +58,17 @@ test('database failure is not reported as a successful reorder', async () => {
   const api = endpoint({ fail: true });
   assert.equal((await api.post({ ids: [2, 1] })).status, 500);
   assert.equal(api.invalidated.length, 0);
+});
+
+
+test('third-level hierarchy and nav metadata remain correct even if children arrive before parents', () => {
+  const input = [
+    { id: 3, name: 'Slim', slug: 'slim', parentId: 2 },
+    { id: 2, name: 'Denim', slug: 'denim', parentId: 1 },
+    { id: 1, name: 'Pants', slug: 'pants', parentId: null },
+  ];
+  const flat = flattenCategoryTree(input);
+  assert.deepEqual(flat.map(c => c.level), [1,2,3]);
+  assert.equal(flat[2].path, 'Pants › Denim › Slim');
+  assert.deepEqual(navCats(input).map(c => [c.id, c.parentId, c.rawName]), [[1,null,'Pants'],[2,1,'Denim'],[3,2,'Slim']]);
 });

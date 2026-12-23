@@ -39,6 +39,7 @@ export function publicSettings(s: SettingsMap) {
       estimateInside: s.shipping?.estimateInside, estimateOutside: s.shipping?.estimateOutside,
     },
     homepage: s.homepage, checkout, seo: s.seo,
+    spinWheel: { enabled: s.spinWheel?.enabled === true },
     combo: s.combo ? { enabled: s.combo.enabled !== false, deptTiers: s.combo.deptTiers || [] } : { enabled: true, deptTiers: [] },
     integrations: {
       metaPixelId: s.integrations?.metaPixelId || process.env.META_PIXEL_ID || "",

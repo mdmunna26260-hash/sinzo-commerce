@@ -36,11 +36,32 @@ test('shelves prefer new available products in configured order and do not count
   });
   assert.equal(result.featured, undefined);
   assert.deepEqual(result.bestsellers.map(x => x.id), [1,2,3,4,5]);
-  assert.deepEqual(result.discounts.map(x => x.id), [6,7,8,9]);
+  assert.deepEqual(result.discounts.map(x => x.id), [6,7,8,9,1,2]);
 });
 
 test('small catalogues repeat only enough items to keep a useful shelf', () => {
   const items = [p(1),p(2),p(3)];
   const result = selectHomeShelves([{id:'featured',enabled:true},{id:'bestsellers',enabled:true}], {featured:items,bestsellers:[...items,items[0]]});
   assert.deepEqual(result.bestsellers.map(x => x.id), [1,2,3]);
+});
+
+
+test('all merchandising shelves fill up to eight, preferring fresh products and never duplicating within a shelf', () => {
+  const items = Array.from({length: 12}, (_, i) => p(i + 1));
+  const result = selectHomeShelves([{id:'featured',enabled:true},{id:'bestsellers',enabled:true},{id:'discounts',enabled:true}], {
+    featured: items, bestsellers: [...items, items[0]], discounts: items.slice(0, 6),
+  });
+  assert.deepEqual(result.featured.map(x => x.id), [1,2,3,4,5,6,7,8]);
+  assert.deepEqual(result.bestsellers.map(x => x.id), [9,10,11,12,1,2,3,4]);
+  assert.deepEqual(result.discounts.map(x => x.id), [1,2,3,4,5,6]);
+  assert.equal(new Set(result.bestsellers.map(x => x.id)).size, 8);
+});
+
+test('collection candidate filtering happens before the cap and winter is capped at eight', () => {
+  const fs = require('node:fs');
+  const page = fs.readFileSync('app/page.tsx', 'utf8');
+  assert.match(page, /const collectionProducts = \{[\s\S]*?status: "ACTIVE"[\s\S]*?variants: \{ some: \{ stock: \{ gt: 0 \} \} \}[\s\S]*?take: 24/);
+  assert.equal((page.match(/include: \{ products: collectionProducts \}/g) || []).length, 3);
+  assert.match(page, /const winterProducts[\s\S]*?take: 8/);
+  assert.match(fs.readFileSync('components/recently-viewed-server.tsx', 'utf8'), /slice\(0, homepage \? 8 : 6\)/);
 });

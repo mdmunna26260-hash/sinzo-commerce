@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
+import { resolveRange } from "@/lib/reports";
+import { STORE_TIME_ZONE } from "@/lib/dhaka-time";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Advanced Analytics" };
@@ -14,23 +16,6 @@ const pct = (n: number) => (n * 100).toFixed(1) + "%";
 const MAX_EVENTS = 200_000;
 
 type SP = { preset?: string; from?: string; to?: string; t?: string; sort?: string };
-
-function resolveRange(sp: SP): { start: Date; end: Date; label: string } {
-  const now = new Date();
-  const nowT = now.getTime();
-  const end = new Date(now); end.setHours(23, 59, 59, 999);
-  let start = new Date(nowT - 29 * 86400000); start.setHours(0, 0, 0, 0);
-  let label = "Last 30 days";
-  if (sp.preset === "today") { start = new Date(nowT); start.setHours(0, 0, 0, 0); label = "Today"; }
-  else if (sp.preset === "yesterday") { start = new Date(nowT - 86400000); start.setHours(0, 0, 0, 0); end.setTime(start.getTime()); end.setHours(23, 59, 59, 999); label = "Yesterday"; }
-  else if (sp.preset === "7") { start = new Date(nowT - 6 * 86400000); start.setHours(0, 0, 0, 0); label = "Last 7 days"; }
-  else if (sp.preset === "90") { start = new Date(nowT - 89 * 86400000); start.setHours(0, 0, 0, 0); label = "Last 90 days"; }
-  else if (sp.preset === "custom" && sp.from && sp.to) {
-    start = new Date(sp.from + "T00:00:00"); const e = new Date(sp.to + "T23:59:59");
-    if (!isNaN(start.getTime()) && !isNaN(e.getTime())) { end.setTime(e.getTime()); label = `${sp.from} → ${sp.to}`; }
-  }
-  return { start, end, label };
-}
 
 export default async function AnalyticsPage(props: { searchParams: Promise<SP> }) {
   const searchParams = await props.searchParams;
@@ -100,7 +85,7 @@ export default async function AnalyticsPage(props: { searchParams: Promise<SP> }
     const bStart = new Date(start.getTime() + i * step);
     const bEnd = new Date(Math.min(bStart.getTime() + step, end.getTime() + 1));
     if (bStart >= end) break;
-    buckets.push({ label: bStart.toLocaleDateString("en-GB", { day: "numeric", month: "short" }), start: bStart, end: bEnd, revenue: 0, orders: 0 });
+    buckets.push({ label: bStart.toLocaleDateString("en-GB", { timeZone: STORE_TIME_ZONE, day: "numeric", month: "short" }), start: bStart, end: bEnd, revenue: 0, orders: 0 });
   }
   for (const o of valid) {
     const b = buckets.find((b) => o.createdAt >= b.start && o.createdAt < b.end);
@@ -180,7 +165,7 @@ export default async function AnalyticsPage(props: { searchParams: Promise<SP> }
   return (
     <>
       <div className="admin-top">
-        <div><h1>Advanced Analytics</h1><div className="who">{label} · {user.name}</div></div>
+        <div><h1>Advanced Analytics</h1><div className="who">{label} · Asia/Dhaka · {user.name}</div></div>
         <form method="get" action="/admin/analytics" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {t && <input type="hidden" name="t" value={t} />}
           <select className="abtn" name="preset" defaultValue={activePreset}>

@@ -9,7 +9,7 @@ expired: Steadfast may have accepted the invoice even if the response was lost.
    no booking worker is still running. Wait for the courier timeout and any related server
    activity to finish; consult server logs if necessary.
 2. The claim's `account` value identifies the merchant slot (`primary` = Account 1,
-   `secondary` = Account 2). Old claims without an account are Account 1. Search that
+   `secondary` = Account 2, `tertiary` = Account 3). Old claims without an account are Account 1. Search that
    Steadfast merchant portal for the **order code/invoice**, and confirm the
    result with Steadfast if necessary. Do not rely solely on a transient API failure or
    an absent response from this application.
@@ -30,6 +30,6 @@ booking it and verify the order details before submission.
 Account slots are stable identities, not interchangeable profiles. Do not replace a slot
 with credentials for a different merchant, even after booking: existing parcel tracking
 uses the original slot. Rotating keys for the *same* merchant is fine. Back up the Setting
-table along with orders; a missing or damaged Account 2 claim requires reconciliation,
+table along with orders; a missing or damaged Account 2 or Account 3 claim requires reconciliation,
 not an automatic fallback to Account 1. The existing free fraud check still uses its own
 separately configured merchant web login and does not switch with the booking account.

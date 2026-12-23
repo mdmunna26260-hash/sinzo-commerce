@@ -73,7 +73,7 @@ export default async function StockPage(props: { searchParams: Promise<SP> }) {
   return (
     <section className="inventory-page">
       <div className="admin-top">
-        <div><h1>{searchParams.attention === "1" ? "Stock attention" : "Stock"}</h1><div className="who">{label} · {user.name}</div>{searchParams.attention === "1" && <Link className="abtn" href={tk("/admin/stock")}>View all stock</Link>}</div>
+        <div><h1>{searchParams.attention === "1" ? "Stock attention" : "Stock"}</h1><div className="who">{label} · Asia/Dhaka · {user.name}</div>{searchParams.attention === "1" && <Link className="abtn" href={tk("/admin/stock")}>View all stock</Link>}</div>
         <form method="get" action="/admin/stock" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {t && <input type="hidden" name="t" value={t} />}{searchParams.attention === "1" && <input type="hidden" name="attention" value="1" />}
           <select className="abtn" name="preset" defaultValue={preset}>
@@ -139,7 +139,7 @@ export default async function StockPage(props: { searchParams: Promise<SP> }) {
               <tbody>
                 {movements.map((m) => (
                   <tr key={m.id}>
-                    <td style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>{m.createdAt.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                    <td style={{ fontSize: 12.5, color: "var(--muted)", whiteSpace: "nowrap" }}>{m.createdAt.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
                     <td style={{ maxWidth: 260 }}><Link href={tk("/admin/products?edit=" + m.productId)}>{m.product?.title || "#" + m.productId}</Link></td>
                     <td style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600, color: m.delta < 0 ? "var(--ad-red, #b42318)" : "var(--ok)" }}>{m.delta > 0 ? "+" : ""}{m.delta}</td>
                     <td>{REASON_LABEL[m.reason] || m.reason}</td>
