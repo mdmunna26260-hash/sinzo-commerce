@@ -1001,3 +1001,79 @@ defaulted draft fields plus indexes), persistent SESSION_SECRET, SMTP, public HT
 site URL and a separate CRON_SECRET. Automatic recovery is off until explicitly
 enabled and scheduled. No real customer email or production deploy occurred.
 Native PostgreSQL and Docker execution remain staging verification requirements.
+
+## 23 · Meta Events Manager: "Send missing user data parameters" on AddToCart / ViewContent / InitiateCheckout (2026-12-26)
+
+Reported from Events Manager → Datasets → Diagnostics (Conversions API, 28% of events
+affected). The sample payload showed exactly why:
+
+```json
+"user_data": { "client_ip_address": "…", "client_user_agent": "…", "fbp": "…", "fbc": "…" }
+```
+
+No `em`, no `ph`, no `fn`/`ln`. Meta's diagnostics only count those *PII* keys — fbp, IP
+and user agent do not satisfy the check — so every event that reached Meta without an
+identity was flagged, and every event that did carry a phone was hashed in a format that
+could never match.
+
+What was actually wrong (all in the matching path, none of it in the Events API call):
+
+1. **The phone was hashed in the local format.** `ph` was `sha256("01712345678")`. Meta
+   wants the international number as digits only — `sha256("8801676450711")` — so even
+   Purchase/AddToCart events that DID carry a phone matched nobody.
+2. **AddToCart / ViewContent / InitiateCheckout have no identity to send.** They fire
+   before the shopper types anything, and nothing else was shared between the browser and
+   the server, so the CAPI copy of those events went out with fbp/IP/UA only.
+3. **`_fbp` did not exist yet.** fbevents.js is deliberately deferred to after window load
+   (LCP), so an event fired on mount found no `_fbp` cookie and sent none.
+4. **`_fbc` was usually missing too**, even when the visit came from an ad click — the
+   click id only ever lived in sessionStorage.
+5. **Only the phone was cached** as identity; email and name were never captured, and the
+   server Purchase had no link to the browser profile.
+6. `country` was sent hashed on some versions and plain on others, and `0.0.0.0` (the
+   `getClientIp()` fallback when no proxy header is usable) was forwarded as an IP.
+
+The fix (one normaliser, one place that builds `user_data`):
+
+- **`lib/meta-match.ts` (new)** normalises every identifier before it is hashed:
+  `metaPhone()` → `880…` (accepts `01…`, `+880…`, `880…`, `00880…`, spaces/dashes),
+  `metaEmail()` (trim/lowercase/validate), `metaPersonName()` (fn/ln split, latin letters
+  only — a Bangla-only name is dropped instead of hashing to a value that can never
+  match), `metaIp()` (private/loopback/`0.0.0.0` are not match signals), `metaFbp()` /
+  `metaFbc()` / `metaFbcFromClid()`. Values that cannot be hashed in Meta's format are
+  omitted, never sent as noise.
+- **`lib/capi.ts`** builds `user_data` through `buildMetaUserData()`, which always carries
+  `external_id`, `country`, fbp/fbc/IP/UA and every PII key available, and returns the
+  keys it sent plus a `pii` list. A PII-less event is logged
+  (`[capi] AddToCart: no PII match key …`) and stored as `piiKeys` on the tracking row.
+- **Anonymous visitor id (`sz_uid`)**: created by a new head snippet
+  (`id="sz-match-boot"`) *before* the pixel base code, used as `external_id` in the
+  pixel's single `fbq('init', …)` and as a hashed `external_id` in every CAPI call. It is
+  also stored in the order's `attribution`, so the server-side Purchase joins the same
+  profile as the guest's AddToCart. No PII, first-party, 400 days, SameSite=Lax.
+- **`_fbp` bootstrap**: the same snippet writes a Meta-format `_fbp`
+  (`fb.1.<ms>.<random>`) when the cookie is absent; fbevents.js reuses it. The raw
+  `fbclid` is now kept in `sz_fbclid`, and `/api/track/event` rebuilds an `fbc` from it
+  when the pixel never wrote `_fbc`.
+- **Identity cache widened**: `setTrackingEmail()` / `setTrackingName()` join
+  `setTrackingPhone()` and are called from login, register, account, checkout (as the
+  fields are typed), newsletter subscribe and the order-success page, so the browser pixel
+  and CAPI carry `em`/`ph`/`fn`/`ln` from then on. The checkout's visitor id rides along
+  in `attribution`; `meta-purchase.ts` forwards `visitorId` + `fbclid`.
+- **`/api/track/event`** also reads `_fbp`, `_fbc`, `sz_fbc`, `sz_fbclid` and `sz_uid`
+  from the request cookies, so a beacon (or an older client) can no longer produce a
+  match-less event, and `event_source_url` is stripped through `safeTrackingUrl`.
+- **Admin → Tracking** now shows a "Meta match data" card (`N of M recent CAPI events
+  carried em/ph/fn/ln`) plus a per-row `no em/ph — anonymous` marker — the same
+  measurement Events Manager uses, verifiable from the dashboard. "Send Test Event"
+  sends phone + email + name so one click proves the whole path.
+
+Tests: `tests/meta-match.test.cjs` (new, 8 tests) pins the normalisation, the assembled
+`user_data`, the PII reporting and the browser/server shared visitor id;
+`tests/purchase-tracking-guards.test.cjs` now loads the real normaliser.
+
+Honest limit: a first-time visitor who has given us nothing still has no PII to send —
+that is structural, and Meta's check will keep flagging exactly those events. The moment a
+phone/email is typed at checkout, used to log in, or entered in the newsletter, that
+identity is cached and every later event carries it (and the order's Purchase always has
+phone + name, plus email when given).

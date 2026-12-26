@@ -25,6 +25,9 @@ function browserHarness() {
     react: require('react'), 'react/jsx-runtime': require('react/jsx-runtime'),
     '@/lib/recovery-client': { safeTrackingUrl: x => x }, '@/components/img-src': {},
     '@/lib/cart-lines': {}, '@/lib/combo': {},
+    // real match-key normaliser: the store narrows phone/email/name through it before
+    // hand-or-hashing them to Meta
+    '@/lib/meta-match': require('./load-ts.cjs').loader()('lib/meta-match.ts'),
   };
   const module = { exports: {} };
   const compiled = ts.transpileModule(fs.readFileSync('components/store.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;

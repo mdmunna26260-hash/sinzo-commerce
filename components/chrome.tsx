@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useCart, trackEvent } from "./store";
+import { useCart, setTrackingEmail, trackEvent } from "./store";
 import { useOpenCartDrawer } from "./cart-drawer";
 import { openCartOnClick } from "./cart-drawer-link";
 import { ThemeIconToggle } from "./theme-toggle";
@@ -248,7 +248,9 @@ export function Footer({ cfg }: { cfg: any }) {
     setSubscribing(true);
     try {
       const r = await fetch("/api/newsletter", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
-      if (r.ok) { setMsg("Thank you — you're on the list."); setEmail(""); trackEvent("Lead", { content_name: "newsletter" }); }
+      /* The email they just gave us is a strong Meta match key for every later event in
+         this browser, and it makes the Lead event itself matchable. */
+      if (r.ok) { setMsg("Thank you — you're on the list."); setTrackingEmail(email); setEmail(""); trackEvent("Lead", { content_name: "newsletter" }); }
       else setMsg("Please enter a valid email.");
     } catch { setMsg("Something went wrong."); }
     setSubscribing(false);

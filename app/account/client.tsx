@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import PushOptIn from "@/components/push-optin";
-import { setTrackingPhone } from "@/components/store";
+import { setTrackingEmail, setTrackingName, setTrackingPhone } from "@/components/store";
 import { AppearancePicker } from "@/components/theme-toggle";
 
 const STATUSES = ["PENDING", "CONFIRMED", "PROCESSING", "PACKED", "SHIPPED", "DELIVERED", "CANCELLED", "RETURNED", "ON_HOLD"];
@@ -15,6 +15,8 @@ export default function AccountClient({ customer, orders, token, rewards }: { cu
   const [tab, setTab] = useState<"orders" | "profile">("orders");
   // cache phone once → Meta advanced matching on every event
   if (customer?.phone) setTrackingPhone(customer.phone);
+  if (customer?.email) setTrackingEmail(customer.email);
+  if (customer?.name) setTrackingName(customer.name);
   const tempPhone = !/^01[3-9]\d{8}$/.test(customer.phone || ""); // Google-login accounts start with a temp id
   const [profile, setProfile] = useState({ name: customer.name || "", email: customer.email || "", phone: tempPhone ? "" : customer.phone, address: customer.address || "", area: customer.area || "INSIDE_DHAKA", currentPassword: "", newPassword: "" });
   const [msg, setMsg] = useState("");

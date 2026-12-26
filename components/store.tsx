@@ -4,6 +4,7 @@ import { safeTrackingUrl } from "@/lib/recovery-client";
 import { imgSrc } from "@/components/img-src";
 import { updateCartLine } from "@/lib/cart-lines";
 import { cartComboQuote } from "@/lib/combo";
+import { metaEmail, metaExternalId, metaPersonName, metaPhone } from "@/lib/meta-match";
 
 /* ============ Client-side tracking service (Meta Pixel + GA4 + GTM + server CAPI) ============ */
 export function getCfg(): any {
@@ -18,10 +19,33 @@ export function newEventId(): string {
 }
 
 /* ---- Advanced matching cache ----
-   The customer phone is cached in localStorage the moment we know it
-   (login / checkout prefill / order-success) and then:
-   1. fbq('init', pixel, { ph, external_id, country }) → Meta advanced matching
-   2. forwarded to /api/track/event → CAPI ph + external_id (same persona) */
+   Every identifier we learn is cached in localStorage the moment we know it
+   (login / register / checkout prefill / account / order-success) and then:
+   1. fbq('init', pixel, { em, ph, fn, ln, external_id, country }) → Meta advanced matching
+   2. forwarded to /api/track/event → CAPI em + ph + fn/ln + external_id (same persona)
+
+   WHY THE VISITOR ID MATTERS
+   --------------------------
+   AddToCart / ViewContent / InitiateCheckout usually happen BEFORE the shopper has typed
+   a phone or an email. With no identifier at all, Meta received those events with only
+   fbp/IP/UA and reported "Send missing user data parameters". sz_uid is a first-party,
+   anonymous id (no PII) created in the <head> snippet and shared by the browser pixel and
+   the server, so even a guest's events join one stable Meta profile. */
+export function getVisitorId(): string {
+  try {
+    const m = document.cookie.match(/(?:^|; )sz_uid=([^;]*)/);
+    const id = m ? metaExternalId(decodeURIComponent(m[1])) : undefined;
+    if (id) return id;
+  } catch {}
+  /* The head snippet normally creates it before any event fires; this is the fallback
+     for pages rendered without it (pixel configured after the page was served). */
+  const gen = "u_" + Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  try {
+    const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `sz_uid=${gen}; path=/; max-age=${60 * 60 * 24 * 400}; SameSite=Lax${secure}`;
+  } catch {}
+  return gen;
+}
 export function getTrackingPhone(): string {
   try { return localStorage.getItem("sz_user_phone") || ""; } catch { return ""; }
 }
@@ -29,22 +53,54 @@ export function setTrackingPhone(phone: string) {
   const p = String(phone || "").replace(/[^0-9]/g, "");
   if (!/^01[3-9]\d{8}$/.test(p)) return;
   try { localStorage.setItem("sz_user_phone", p); } catch {}
-  enhancePixelMatch(p);
+  enhancePixelMatch({ phone: p });
+}
+export function getTrackingEmail(): string {
+  try { return localStorage.getItem("sz_user_email") || ""; } catch { return ""; }
+}
+export function setTrackingEmail(email: string) {
+  const e = metaEmail(email);
+  if (!e) return;
+  try { localStorage.setItem("sz_user_email", e); } catch {}
+  enhancePixelMatch({ email: e });
+}
+export function getTrackingName(): string {
+  try { return localStorage.getItem("sz_user_name") || ""; } catch { return ""; }
+}
+export function setTrackingName(name: string) {
+  const n = String(name || "").trim().slice(0, 120);
+  if (n.length < 3 || !/[A-Za-z]/.test(n)) return;
+  try { localStorage.setItem("sz_user_name", n); } catch {}
+  enhancePixelMatch({ name: n });
 }
 /* Re-init the pixel with advanced matching data (safe to call any time —
-   Meta merges it; the NEXT events get the enriched match keys). */
-export function enhancePixelMatch(phone?: string) {
+   Meta merges it; the NEXT events get the enriched match keys). This is the ONE place
+   that turns a known customer into matchable em/ph/fn/ln for the browser pixel, using
+   the same normalised values the server sends to CAPI. */
+export function enhancePixelMatch(input?: { phone?: string; email?: string; name?: string }) {
   try {
-    const p = phone || getTrackingPhone();
-    if (!p) return;
     const pixel = getCfg()?.integrations?.metaPixelId;
     const w = window as any;
     if (!pixel || !w.fbq) return;
-    // The same phone is set by several checkout effects. Avoid repeated init calls,
-    // while allowing a genuinely changed phone to refresh advanced matching.
-    const matchKey = pixel + ":" + p;
+    const phone = metaPhone(input?.phone || getTrackingPhone());
+    const email = metaEmail(input?.email || getTrackingEmail());
+    const { fn, ln } = metaPersonName(input?.name || getTrackingName());
+    /* Nothing personal yet → the <head> snippet's init already carried external_id
+       (the anonymous visitor id) + country for this page. A second init here would only
+       risk a duplicate automatic PageView, so wait for real PII. */
+    if (!phone && !email && !fn) return;
+    const visitor = getVisitorId();
+    /* Meta wants the full international number (8801…) and lowercase email/name; the
+       browser hashes these itself, exactly like the server does for CAPI. */
+    const am: Record<string, string> = { external_id: visitor, country: "bd", ph: phone || "", em: email || "" };
+    if (fn) am.fn = fn;
+    if (ln) am.ln = ln;
+    for (const k of Object.keys(am)) if (!am[k]) delete am[k];
+    // The same identities are set by several checkout effects. Avoid repeated init calls,
+    // while allowing genuinely new match data to refresh advanced matching.
+    const matchKey = pixel + ":" + [visitor, phone || "", email || "", fn || "", ln || ""].join(":");
     if (w.__szMetaMatchKey === matchKey) return;
-    w.fbq("init", pixel, { ph: p, external_id: p, country: "bd" });
+    w.fbq("init", pixel, am);
     w.__szMetaMatchKey = matchKey;
   } catch {}
 }
@@ -55,17 +111,28 @@ function getCookie(n: string): string | undefined {
 function getFbc(): string | undefined {
   const params = new URLSearchParams(location.search);
   const fbclid = params.get("fbclid");
-  if (fbclid && !getCookie("sz_fbc")) {
-    const fbc = `fb.1.${Date.now()}.${fbclid}`;
-    document.cookie = `sz_fbc=${fbc};path=/;max-age=${60 * 60 * 24 * 90}`;
-    return fbc;
+  if (fbclid) {
+    /* Keep the click id itself too: /api/track/event rebuilds an fbc from it when the
+       pixel has not written _fbc yet (fbevents.js loads after window load, so an ad
+       click that converts quickly often has no _fbc at all). */
+    if (!getCookie("sz_fbclid")) document.cookie = `sz_fbclid=${encodeURIComponent(fbclid)};path=/;max-age=${60 * 60 * 24 * 90}`;
+    if (!getCookie("sz_fbc")) {
+      const fbc = `fb.1.${Date.now()}.${fbclid}`;
+      document.cookie = `sz_fbc=${fbc};path=/;max-age=${60 * 60 * 24 * 90}`;
+      return fbc;
+    }
   }
   return getCookie("sz_fbc") || undefined;
 }
 export function captureAttribution(): any {
   try {
+    /* First-touch campaign from an earlier page in this tab is kept when the current URL
+       carries none: a shopper who clicked an ad on /products and then opens /checkout
+       without parameters still sends the utm/fbclid that earned the visit. */
+    let stored: any = {};
+    try { stored = JSON.parse(sessionStorage.getItem("sz_attr") || "{}") || {}; } catch {}
     const p = new URLSearchParams(location.search);
-    const attr: any = {};
+    const attr: any = { ...stored };
     for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"]) {
       if (p.get(k)) attr[k] = p.get(k);
     }
@@ -75,11 +142,12 @@ export function captureAttribution(): any {
     const fbp = ck("_fbp"), fbc = ck("_fbc") || ck("sz_fbc");
     if (fbp) attr.fbp = fbp;
     if (fbc) attr.fbc = fbc;
-    if (Object.keys(attr).length) {
-      sessionStorage.setItem("sz_attr", JSON.stringify(attr));
-      return attr;
-    }
-    return JSON.parse(sessionStorage.getItem("sz_attr") || "{}");
+    // Stable anonymous id: the server Purchase (sent from the checkout route, where no
+    // browser cookie is available) uses it as external_id, so the order lands on the same
+    // Meta profile as the AddToCart/InitiateCheckout events that led to it.
+    attr.uid = getVisitorId();
+    sessionStorage.setItem("sz_attr", JSON.stringify(attr));
+    return attr;
   } catch { return {}; }
 }
 /* Load fbevents.js and init the pixel WITHOUT firing an event.
@@ -104,19 +172,12 @@ export function ensurePixel(): boolean {
        once per page. The base snippet in app/layout.tsx already calls it while parsing,
        but its own script tag is injected ~1.2s after window load — so this element check
        alone still let init() run a second time and inflate pageviews. */
-    if (!w.__szMetaPixelInit) {
-      w.__szMetaPixelInit = true;
-      const cachedPhone = getTrackingPhone();
-      // advanced matching: known customer → richer event match quality
-      if (cachedPhone) {
-        w.fbq("init", pixel, { ph: cachedPhone, external_id: cachedPhone, country: "bd" });
-        w.__szMetaMatchKey = pixel + ":" + cachedPhone;
-      } else w.fbq("init", pixel);
-    } else {
-      // Base snippet initialized first; still enrich it with any cached phone once.
-      const cachedPhone = getTrackingPhone();
-      if (cachedPhone) enhancePixelMatch(cachedPhone);
-    }
+    // The base snippet (or enhancePixelMatch below) owns the ONE init call for this
+    // pixel; doing it twice here fired the pixel's automatic PageView twice.
+    w.__szMetaPixelInit = true;
+    /* Enrich the pixel with any identity we already cached (login / checkout / a past
+       order). enhancePixelMatch() is a no-op when there is none, or once applied. */
+    enhancePixelMatch();
     w.fbq.loaded = true;
     return true;
   } catch { return false; }
@@ -246,7 +307,12 @@ export function trackEvent(name: string, data?: Record<string, any>, opts?: { ev
   try {
     fetch("/api/track/event", {
       method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
-      body: JSON.stringify({ name, eventId, url: safeTrackingUrl(location.href), data, fbp: getCookie("_fbp"), fbc: getFbc(), phone: getTrackingPhone() || undefined }),
+      body: JSON.stringify({
+        name, eventId, url: safeTrackingUrl(location.href), data,
+        fbp: getCookie("_fbp"), fbc: getFbc(), fbclid: getCookie("sz_fbclid"),
+        uid: getVisitorId(), phone: getTrackingPhone() || undefined,
+        email: getTrackingEmail() || undefined, fullName: getTrackingName() || undefined,
+      }),
     }).catch(() => {});
   } catch {}
   return eventId;

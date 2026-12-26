@@ -213,8 +213,20 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             competes with LCP/main thread (PSI: long tasks + unused JS). The fbq queue stub
             is created immediately so early events queue up and flush on load; the deferred
             injector is guarded by the meta-pixel id so client ensurePixel() can't double-load. */}
+        {/* Match identity that must exist BEFORE the first event, not after fbevents.js
+            arrives. fbevents.js is deferred to after window load, so a ViewContent or
+            AddToCart fired on mount used to reach Meta with no _fbp cookie and no
+            stable external_id at all — Meta logged those as "missing user data
+            parameters". Both values are Meta-documented shapes:
+              _fbp → fb.1.<timestamp>.<random>   (Meta reuses an existing valid cookie)
+              sz_uid → our own anonymous visitor id, used as external_id on both the
+                       pixel and the server so guest events join one profile.
+            No PII, first-party, 90/400 days, SameSite=Lax (+Secure on https). */}
         {pixelId ? (
-          <script id="meta-pixel-base" dangerouslySetInnerHTML={{ __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];var load=function(){if(b.getElementById('meta-pixel'))return;t=b.createElement(e);t.id='meta-pixel';t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)};if(b.readyState==='complete'){setTimeout(load,1200)}else{f.addEventListener('load',function(){setTimeout(load,1200)})}}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${pixelId}');window.__szMetaPixelInit=true;` }} />
+          <script id="sz-match-boot" dangerouslySetInnerHTML={{ __html: `(function(){try{var ck=function(n){var m=document.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):""};var sec=location.protocol==="https:"?"; Secure":"";if(!/^fb\\.\\d\\.\\d{10,16}\\.\\d{1,32}$/.test(ck("_fbp"))){document.cookie="_fbp=fb.1."+Date.now()+"."+Math.floor(Math.random()*1e10)+"; path=/; max-age="+(60*60*24*90)+"; SameSite=Lax"+sec;}var u=ck("sz_uid");if(!/^[a-z0-9][a-z0-9._:-]{1,127}$/.test(u)){var r="",a=new Uint8Array(16);if(window.crypto&&crypto.getRandomValues){crypto.getRandomValues(a);for(var i=0;i<16;i++)r+=("0"+a[i].toString(16)).slice(-2);}else{for(var j=0;j<32;j++)r+=Math.floor(Math.random()*16).toString(16);}document.cookie="sz_uid=u_"+r+"; path=/; max-age="+(60*60*24*400)+"; SameSite=Lax"+sec;}}catch(e){}})();` }} />
+        ) : null}
+        {pixelId ? (
+          <script id="meta-pixel-base" dangerouslySetInnerHTML={{ __html: `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];var load=function(){if(b.getElementById('meta-pixel'))return;t=b.createElement(e);t.id='meta-pixel';t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)};if(b.readyState==='complete'){setTimeout(load,1200)}else{f.addEventListener('load',function(){setTimeout(load,1200)})}}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${pixelId}',(function(){try{var m=document.cookie.match(/(?:^|; )sz_uid=([^;]*)/);var u=m?decodeURIComponent(m[1]):'';var o={country:'bd'};if(/^[a-z0-9][a-z0-9._:-]{1,127}$/.test(u))o.external_id=u;return o;}catch(e){return {country:'bd'};}})());window.__szMetaPixelInit=true;` }} />
         ) : null}
         {/* No-JS fallback: the pixel is loaded by JS, so a visitor with JavaScript
             disabled (or a crawler that runs none) was never counted at all. Meta's own

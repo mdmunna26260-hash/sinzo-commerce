@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { getCfg, setTrackingPhone } from "@/components/store";
+import { getCfg, setTrackingEmail, setTrackingName, setTrackingPhone } from "@/components/store";
 import { CUSTOMER_ACCOUNTS_PAUSED, CUSTOMER_ACCOUNTS_PAUSED_MESSAGE } from "@/lib/customer-account-policy";
 
 const GOOGLE_ERRORS: Record<string, string> = {
@@ -37,7 +37,11 @@ export default function CustomerLoginPage() {
       const r = await fetch("/api/auth/" + mode, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
       const j = await r.json();
       if (r.ok && j.ok) {
-        if (form.phone) setTrackingPhone(form.phone); // Meta advanced matching from now on
+        // Meta advanced matching from now on: phone, email and name all reach the pixel
+        // and the server, which is what Events Manager's "user data" check looks for.
+        if (form.phone) setTrackingPhone(form.phone);
+        if (form.email) setTrackingEmail(form.email);
+        if (form.name) setTrackingName(form.name);
         // Secure in prod: without it this session cookie is also sent over plain http://
         if (j.token) document.cookie = `sz_customer_fb=${j.token}; path=/; max-age=2592000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
         try {

@@ -26,8 +26,12 @@ export async function POST(req: Request) {
     eventName: "Purchase", eventId: "test_" + Date.now().toString(36),
     userData: {
       // Meta requires (and recommends) customer-information params —
-      // without any, the API rejects with "Invalid parameter" (subcode 2804050)
+      // without any, the API rejects with "Invalid parameter" (subcode 2804050).
+      // All of them, so a single test proves the whole matching path (the phone is
+      // normalised to +880 by lib/meta-match.ts before hashing).
       phone: "01876543210",
+      email: "test@example.com",
+      name: "Sinzo Test",
       clientIp: "103.108.144.10",
       userAgent: req.headers.get("user-agent") || "Mozilla/5.0 (compatible; SINZO-test/1.0)",
     },
