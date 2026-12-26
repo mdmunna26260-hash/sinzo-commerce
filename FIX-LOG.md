@@ -1077,3 +1077,43 @@ that is structural, and Meta's check will keep flagging exactly those events. Th
 phone/email is typed at checkout, used to log in, or entered in the newsletter, that
 identity is cached and every later event carries it (and the order's Purchase always has
 phone + name, plus email when given).
+
+## 24 · "Meta shows 20 orders, my dashboard shows 14" — Ads vs Site reconciliation (2026-12-26)
+
+Reported by the shop owner: Ads Manager counts 20 purchases, the admin dashboard counts 14.
+Nothing is broken in the checkout — the two numbers answer different questions, and one of
+the answers was measurable from our own data. New page: **Admin → Growth tools → Ads vs
+Site** (`/admin/tracking/reconcile`), plus a link in Tracking & Pixels.
+
+What the page measures (all in one pure function, `lib/meta-reconcile.ts`, so it is tested
+without a database):
+
+- **Orders per deployment channel.** This store runs a VPS storefront *and* a Vercel
+  deployment; each panel isolates its own orders (`Order.channel`,
+  `lib/deploy-channel.ts`, `app/api/admin/orders/route.ts`), and **both send Purchase to
+  the same Meta dataset**. Meta adds them up, a panel does not. `?channel=all` on Orders
+  shows both.
+- **Purchase events the server actually sent and Meta accepted** (distinct event ids from
+  `TrackingEvent where name="Purchase" and source="capi"`), matched against order codes.
+- **Orphan event ids** — purchases Meta counted that no order here explains: the “Send
+  Test Event” button used without a Test Event Code, manual resends, legacy ids, or a
+  second site on the same pixel.
+- **Pixel-only ids** — browser events whose id the server never used, i.e. one sale Meta
+  could count twice because the pixel and CAPI did not share an event id.
+- **Orders that never reached Meta** (these make Meta *under*-count).
+- **Cancelled/returned orders** that Meta keeps counting, and a day-by-day table in
+  Asia/Dhaka so the range can be compared with Ads Manager directly.
+
+`app/api/admin/tracking/test/route.ts` now **requires a Test Event Code** for both Meta and
+TikTok: without one, that button recorded a genuine Purchase in the dataset, so every click
+inflated Ads Manager and attributed “conversions with no order behind them”. The error
+message says exactly whose count it would have corrupted.
+
+`tests/meta-reconcile.test.cjs` (new, 6 tests) covers the two-deployment split, orphan ids,
+retry dedup, pixel-only ids, orders without events and Dhaka day bucketing.
+
+How to read a real gap, in order of likelihood: (1) the other deployment sells into the
+same pixel — check `event_source_url` on the Purchase rows in Events Manager; (2) the range
+or time zone differs (set the ad account to Asia/Dhaka and compare per day); (3) test
+events / a GTM Meta Purchase tag without `meta_event_id`; (4) cancelled orders Meta still
+counts. Only after 1–3 are excluded is it a real tracking bug.

@@ -2,14 +2,30 @@ import { NextResponse } from "next/server";
 import { requirePerm } from "@/lib/admin-guard";
 import { sendCapi } from "@/lib/capi";
 import { sendTikTokEvent } from "@/lib/tiktok";
+import { getSettings, envFallback } from "@/lib/settings";
 export const dynamic = "force-dynamic";
-// Sends a real test Purchase event to Meta CAPI or TikTok Events API, using the
-// configured Test Event Code so it lands in Events Manager's "Test Events" tab.
+/* Sends a real Purchase to Meta CAPI / TikTok Events API, using the configured Test Event
+   Code so it lands in Events Manager's "Test Events" tab.
+
+   A test code is now REQUIRED. Without one, Meta and TikTok record the event as a genuine
+   conversion: every click of this button added a Purchase to Ads Manager that has no order
+   behind it, which is one of the reasons Ads Manager showed more purchases than the
+   dashboard (see /admin/tracking/reconcile). */
 export async function POST(req: Request) {
   const g = await requirePerm("tracking", req);
   if ("res" in g) return g.res;
   const body = await req.json().catch(() => ({}));
-  if (body?.platform === "tiktok") {
+  const s = envFallback(await getSettings());
+  const platform = body?.platform === "tiktok" ? "tiktok" : "meta";
+  const testCode = platform === "tiktok" ? s.integrations?.tiktokTestEventCode : s.integrations?.metaTestEventCode;
+  if (!String(testCode || "").trim()) {
+    return NextResponse.json({
+      configured: true,
+      testCodeMissing: true,
+      error: `Add a Test Event Code first (Settings → ${platform === "tiktok" ? "TikTok" : "Meta"}). Without it ${platform === "tiktok" ? "TikTok" : "Meta"} stores this as a REAL purchase and your Ads Manager purchase count grows with every test.`,
+    }, { status: 400 });
+  }
+  if (platform === "tiktok") {
     const r = await sendTikTokEvent({
       event: "Purchase", eventId: "test_" + Date.now().toString(36),
       eventSourceUrl: req.headers.get("referer") || undefined,

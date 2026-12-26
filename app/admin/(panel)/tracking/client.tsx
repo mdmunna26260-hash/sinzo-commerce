@@ -27,17 +27,19 @@ export default function TrackingClient({ cfg, events, counts, lastEvent, match }
     const j = await r.json();
     if (r.ok) setMsg("✓ Test event sent to TikTok — check Events Manager → Test Events.");
     else if (j.configured === false) setMsg("⚠ NOT CONFIGURED — save TikTok Pixel ID + Access Token first.");
+    else if (j.testCodeMissing) setMsg("⚠ " + j.error);
     else setMsg("✗ TikTok rejected the test event: " + (j.error || "unknown"));
-    setTimeout(() => setMsg(""), 6000);
+    setTimeout(() => setMsg(""), 9000);
   };
   const testCapi = async () => {
     setMsg("Sending test Purchase via CAPI…");
     const r = await afetch("/api/admin/tracking/test", { method: "POST" });
     const j = await r.json();
-    if (r.ok) setMsg("✓ Test event sent to Meta successfully — check Events Manager.");
+    if (r.ok) setMsg("✓ Test event sent to Meta successfully — check Events Manager → Test Events.");
     else if (j.configured === false) setMsg("⚠ NOT CONFIGURED — save Pixel ID + Access Token first.");
+    else if (j.testCodeMissing) setMsg("⚠ " + j.error);
     else setMsg("✗ Meta rejected the test event: " + (j.error || "unknown"));
-    setTimeout(() => setMsg(""), 6000);
+    setTimeout(() => setMsg(""), 9000);
   };
 
   return (
@@ -112,6 +114,9 @@ export default function TrackingClient({ cfg, events, counts, lastEvent, match }
                   )}
                 </>
               ) : <span style={{ color: "var(--muted)" }}>No server events yet — browse the storefront after saving the Pixel ID + token.</span>}
+              <div style={{ marginTop: 8 }}>
+                <a href={withToken("/admin/tracking/reconcile")} className="abtn">Ads Manager says more orders than this dashboard? → Ads vs Site</a>
+              </div>
             </div>
           </div>
           <div className="acard" style={{ marginBottom: 16 }}>
