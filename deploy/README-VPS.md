@@ -34,6 +34,19 @@ bash deploy/setup-swap.sh      # 2GB swap → traffic spikes won't crash the box
 ## Rollback
 Dokploy → Deployments → previous version → Redeploy (or image rollback).
 
+## Where the data actually lives (back this up before touching the box)
+
+| Docker volume | Container path | What it is |
+|---|---|---|
+| `pgdata` | `/var/lib/postgresql/data` | **The shop.** Every order, product, customer. |
+| `uploads` | `/app/public/uploads` | Product photos + WhatsApp media. |
+| `backups` | `/app/backups` | Snapshots written by **Admin → Backup** (`npm run backup`). |
+
+A named volume survives `up --build`, but **not** `docker compose down -v` and not a rebuilt
+server. Admin → Backup (or `docker compose exec app npm run backup`) is the in-panel safety
+net; copy the files off the box with `docker compose cp app:/app/backups ./backups-$(date +%F)`.
+Keep at least one copy somewhere that is not this VPS.
+
 ## Database: Neon → VPS (self-hosted Postgres)
 
 The compose stack above already runs `postgres:16-alpine` as the `db` service, so the data can live on the

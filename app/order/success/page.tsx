@@ -26,7 +26,7 @@ export default async function SuccessPage(props: {
   // a legacy order: that could send a different ID from the CAPI event.
   const metaEventId = order && eid ? await metaPurchaseEventId(order.id, order.code, eid) : null;
   return <>
-    {order && eid && <PurchaseTracker eid={eid} orderId={order.code} metaEventId={metaEventId} total={order.total} items={order.items.filter((item) => item.productId != null).map((item) => ({ id: String(item.productId), quantity: item.qty, item_price: item.price }))} num={order.items.reduce((sum, item) => sum + item.qty, 0)} phone={order.phone} />}
+    {order && eid && <PurchaseTracker eid={eid} orderId={order.code} metaEventId={metaEventId} total={order.total} items={order.items.filter((item) => item.productId != null).map((item) => ({ id: String(item.productId), quantity: item.qty, item_price: item.price }))} num={order.items.reduce((sum, item) => sum + item.qty, 0)} phone={order.phone} email={order.email || undefined} name={order.name} />}
     <SuccessReceipt order={order} supportHref={supportHref} />
   </>;
 }

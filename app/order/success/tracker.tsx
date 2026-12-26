@@ -1,13 +1,17 @@
 "use client";
 import { useEffect } from "react";
-import { trackEvent, setTrackingPhone } from "@/components/store";
+import { trackEvent, setTrackingEmail, setTrackingName, setTrackingPhone } from "@/components/store";
 
 /* Meta uses the verified order code; TikTok retains its original checkout event ID. */
-export default function PurchaseTracker({ eid, orderId, metaEventId, total, items, num, phone }: { eid: string; orderId: string; metaEventId: string | null; total: number; items: { id: string; quantity: number; item_price: number }[]; num: number; phone?: string }) {
+export default function PurchaseTracker({ eid, orderId, metaEventId, total, items, num, phone, email, name }: { eid: string; orderId: string; metaEventId: string | null; total: number; items: { id: string; quantity: number; item_price: number }[]; num: number; phone?: string; email?: string; name?: string }) {
   useEffect(() => {
     if (!eid) return;
-    // advanced matching: known order phone → this Purchase gets ph + external_id
+    /* Advanced matching: the order we just created carries the shopper's phone, email and
+       name. Caching all three means this Purchase AND every later AddToCart/ViewContent
+       in this browser reach Meta with em/ph/fn/ln instead of just fbp + IP. */
     if (phone) setTrackingPhone(phone);
+    if (email) setTrackingEmail(email);
+    if (name) setTrackingName(name);
     try {
       const key = "sz_purchase_" + eid; // legacy guard
       const orderKey = "sz_purchase_order_" + orderId;

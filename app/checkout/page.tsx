@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCart, trackEvent, trackPageView, toast, captureAttribution, newEventId, setTrackingPhone } from "@/components/store";
+import { useCart, trackEvent, trackPageView, toast, captureAttribution, newEventId, setTrackingEmail, setTrackingName, setTrackingPhone } from "@/components/store";
 import { normalizeBDPhone, isValidBDPhone } from "@/lib/phone";
 import { imgSrc, imgSrcSet } from "@/components/parts";
 import { checkoutTotals, couponDiscount, nonNegativeAmount, maxOutsideDeliveryOverride } from "@/lib/checkout-pricing";
@@ -204,11 +204,20 @@ export default function CheckoutPage() {
       } catch {}
     })();
   }, [recoveryStage]);
-  // guest phone typed → cache for Meta advanced matching (InitiateCheckout etc.)
+  /* Guest identity typed into the form → cached for Meta advanced matching. Anything
+     typed after this point (AddPaymentInfo, Purchase, later visits) reaches Meta with
+     ph/em/fn/ln instead of just fbp + IP, which is the "user data parameters" Meta's
+     Events Manager diagnostics ask for. */
   useEffect(() => {
     const p = form.phone.replace(/[\s-]/g, "");
     if (/^01[3-9]\d{8}$/.test(p)) setTrackingPhone(p);
   }, [form.phone]);
+  useEffect(() => {
+    if (form.email.trim()) setTrackingEmail(form.email);
+  }, [form.email]);
+  useEffect(() => {
+    if (form.name.trim().length >= 3) setTrackingName(form.name);
+  }, [form.name]);
 
   useEffect(() => {
     if (!ready || !lines.length || busy || orderInFlight.current || ["loading", "choice"].includes(recoveryStage)) return;

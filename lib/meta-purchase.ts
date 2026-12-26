@@ -44,8 +44,14 @@ export async function sendOrderPurchase(orderId: number, context: { ip?: string;
     const result = await sendCapi({
       eventName: "Purchase", eventId: order.code, apiVersion: "v26.0", requireReceipt: true,
       eventSourceUrl: safePurchaseSourceUrl(context.url),
+      /* The order carries the phone/email/name the shopper typed, the ids the browser
+         stored at checkout (fbp/fbc) and the anonymous visitor id that also drove the
+         pixel's advanced matching — so the verified order joins the same Meta profile as
+         the AddToCart/InitiateCheckout events that preceded it. */
       userData: { phone: order.phone, email: order.email || undefined, name: order.name,
         clientIp: order.ip || context.ip, userAgent: context.userAgent, externalId: order.phone,
+        visitorId: typeof attribution.uid === "string" ? attribution.uid : undefined,
+        fbclid: typeof attribution.fbclid === "string" ? attribution.fbclid : undefined,
         fbp: typeof attribution.fbp === "string" ? attribution.fbp : undefined,
         fbc: typeof attribution.fbc === "string" ? attribution.fbc : undefined },
       customData: { currency: "BDT", value: order.total, order_id: order.code, content_type: "product",

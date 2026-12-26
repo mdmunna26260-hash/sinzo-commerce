@@ -4,7 +4,7 @@ import { afetch, withToken } from "@/lib/afetch";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function TrackingClient({ cfg, events, counts, lastEvent }: any) {
+export default function TrackingClient({ cfg, events, counts, lastEvent, match }: any) {
   const router = useRouter();
   const [msg, setMsg] = useState("");
   const [form, setForm] = useState({
@@ -27,17 +27,19 @@ export default function TrackingClient({ cfg, events, counts, lastEvent }: any) 
     const j = await r.json();
     if (r.ok) setMsg("✓ Test event sent to TikTok — check Events Manager → Test Events.");
     else if (j.configured === false) setMsg("⚠ NOT CONFIGURED — save TikTok Pixel ID + Access Token first.");
+    else if (j.testCodeMissing) setMsg("⚠ " + j.error);
     else setMsg("✗ TikTok rejected the test event: " + (j.error || "unknown"));
-    setTimeout(() => setMsg(""), 6000);
+    setTimeout(() => setMsg(""), 9000);
   };
   const testCapi = async () => {
     setMsg("Sending test Purchase via CAPI…");
     const r = await afetch("/api/admin/tracking/test", { method: "POST" });
     const j = await r.json();
-    if (r.ok) setMsg("✓ Test event sent to Meta successfully — check Events Manager.");
+    if (r.ok) setMsg("✓ Test event sent to Meta successfully — check Events Manager → Test Events.");
     else if (j.configured === false) setMsg("⚠ NOT CONFIGURED — save Pixel ID + Access Token first.");
+    else if (j.testCodeMissing) setMsg("⚠ " + j.error);
     else setMsg("✗ Meta rejected the test event: " + (j.error || "unknown"));
-    setTimeout(() => setMsg(""), 6000);
+    setTimeout(() => setMsg(""), 9000);
   };
 
   return (
@@ -88,6 +90,36 @@ export default function TrackingClient({ cfg, events, counts, lastEvent }: any) 
         </div>
         <div>
           <div className="acard" style={{ marginBottom: 16 }}>
+            <div className="acard-h"><h3>Meta match data</h3>
+              {match && match.total > 0 && (
+                <span className={"risk-badge " + (match.withPii / match.total >= 0.7 ? "risk-LOW" : "risk-HIGH")}>
+                  {match.withPii}/{match.total} matched
+                </span>
+              )}
+            </div>
+            <div className="acard-b" style={{ fontSize: 13, lineHeight: 1.55 }}>
+              {match && match.total > 0 ? (
+                <>
+                  <div>
+                    <b>{match.withPii}</b> of the last <b>{match.total}</b> server (CAPI) events carried an email, phone or name.
+                    Meta&apos;s Events Manager diagnostics (&quot;Send missing user data parameters&quot;) count exactly these keys — fbp, IP and
+                    user agent alone are not enough.
+                  </div>
+                  {match.anonymous.length > 0 && (
+                    <div style={{ marginTop: 6, color: "var(--muted)" }}>
+                      Anonymous events (visitor had given us nothing yet): {match.anonymous.join(", ")}.
+                      Structural for first-time visitors — as soon as a phone/email is typed at checkout, logged in, or subscribed,
+                      that identity is cached and every later event carries it.
+                    </div>
+                  )}
+                </>
+              ) : <span style={{ color: "var(--muted)" }}>No server events yet — browse the storefront after saving the Pixel ID + token.</span>}
+              <div style={{ marginTop: 8 }}>
+                <a href={withToken("/admin/tracking/reconcile")} className="abtn">Ads Manager says more orders than this dashboard? → Ads vs Site</a>
+              </div>
+            </div>
+          </div>
+          <div className="acard" style={{ marginBottom: 16 }}>
             <div className="acard-h"><h3>Status</h3></div>
             <div className="acard-b adm-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: 13 }}>
               <div>Meta Pixel: <b style={{ color: cfg.metaPixelId ? "#2e6b4f" : "#b3392f" }}>{cfg.metaPixelId ? "Active" : "Not set"}</b></div>
@@ -112,7 +144,10 @@ export default function TrackingClient({ cfg, events, counts, lastEvent }: any) 
                     <td><b>{e.name}</b></td>
                     <td style={{ fontSize: 12 }}>{e.source}</td>
                     <td style={{ fontSize: 11, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis" }}>{e.eventId || "—"}</td>
-                    <td style={{ fontSize: 11, color: "var(--muted)" }}>{e.matchKeys && e.matchKeys.length ? e.matchKeys.slice(0, 5).join(", ") : "—"}</td>
+                    <td style={{ fontSize: 11, color: "var(--muted)" }}>
+                      {e.matchKeys && e.matchKeys.length ? e.matchKeys.join(", ") : "—"}
+                      {e.source === "capi" && (!e.piiKeys || !e.piiKeys.length) && <div style={{ color: "#b3392f" }}>no em/ph — anonymous</div>}
+                    </td>
                     <td>{e.ok ? <span className="pill DELIVERED">OK</span> : <span title={e.error || ""} className="pill FAILED">ERR</span>}</td>
                     <td style={{ fontSize: 12 }}><FmtDate iso={e.createdAt} mode="time" /></td>
                   </tr>

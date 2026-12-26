@@ -36,6 +36,7 @@ const NAV: { group: string; gicon: string; items: { href: string; label: string;
     { href: "/admin/analytics", label: "Advanced Analytics", icon: "M23 6l-9.5 9.5-5-5L1 18M17 6h6v6" },
     { href: "/admin/couriers", label: "Couriers & RTO", icon: "M1 3h15v13H1zM16 8h4l3 3v5h-7M5.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm13 0a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" },
     { href: "/admin/tracking", label: "Tracking & Pixels", icon: "M22 12h-4l-3 9L9 3l-3 9H2" },
+    { href: "/admin/tracking/reconcile", label: "Ads vs Site", icon: "M12 3v18M5 8h6M5 16h6M15 8h4M15 16h4" },
     { href: "/admin/backup", label: "Backup", icon: "M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8" },
     { href: "/admin/logs", label: "Logs", icon: "M4 4h16v16H4zM8 8h8M8 12h8M8 16h5" },
     { href: "/admin/security", label: "Security & 2FA", icon: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4" },

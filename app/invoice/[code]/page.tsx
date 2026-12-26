@@ -6,6 +6,9 @@ import { normalizeBDPhone } from "@/lib/phone";
 import InvoicePhoneForm from "./phone-form";
 
 export const dynamic = "force-dynamic";
+/* A receipt that becomes readable once the buyer adds their phone must never be indexed
+   or shared as a snippet — the URL alone identifies an order. */
+export const metadata = { title: "Invoice", robots: { index: false, follow: false } };
 const money = (n: number) => "৳" + Math.round(n).toLocaleString("en-IN");
 
 /* Public customer invoice — GATED by the order's phone number (PII protection).

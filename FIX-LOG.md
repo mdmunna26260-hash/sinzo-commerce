@@ -1001,3 +1001,288 @@ defaulted draft fields plus indexes), persistent SESSION_SECRET, SMTP, public HT
 site URL and a separate CRON_SECRET. Automatic recovery is off until explicitly
 enabled and scheduled. No real customer email or production deploy occurred.
 Native PostgreSQL and Docker execution remain staging verification requirements.
+
+## 23 · Meta Events Manager: "Send missing user data parameters" on AddToCart / ViewContent / InitiateCheckout (2026-12-26)
+
+Reported from Events Manager → Datasets → Diagnostics (Conversions API, 28% of events
+affected). The sample payload showed exactly why:
+
+```json
+"user_data": { "client_ip_address": "…", "client_user_agent": "…", "fbp": "…", "fbc": "…" }
+```
+
+No `em`, no `ph`, no `fn`/`ln`. Meta's diagnostics only count those *PII* keys — fbp, IP
+and user agent do not satisfy the check — so every event that reached Meta without an
+identity was flagged, and every event that did carry a phone was hashed in a format that
+could never match.
+
+What was actually wrong (all in the matching path, none of it in the Events API call):
+
+1. **The phone was hashed in the local format.** `ph` was `sha256("01712345678")`. Meta
+   wants the international number as digits only — `sha256("8801676450711")` — so even
+   Purchase/AddToCart events that DID carry a phone matched nobody.
+2. **AddToCart / ViewContent / InitiateCheckout have no identity to send.** They fire
+   before the shopper types anything, and nothing else was shared between the browser and
+   the server, so the CAPI copy of those events went out with fbp/IP/UA only.
+3. **`_fbp` did not exist yet.** fbevents.js is deliberately deferred to after window load
+   (LCP), so an event fired on mount found no `_fbp` cookie and sent none.
+4. **`_fbc` was usually missing too**, even when the visit came from an ad click — the
+   click id only ever lived in sessionStorage.
+5. **Only the phone was cached** as identity; email and name were never captured, and the
+   server Purchase had no link to the browser profile.
+6. `country` was sent hashed on some versions and plain on others, and `0.0.0.0` (the
+   `getClientIp()` fallback when no proxy header is usable) was forwarded as an IP.
+
+The fix (one normaliser, one place that builds `user_data`):
+
+- **`lib/meta-match.ts` (new)** normalises every identifier before it is hashed:
+  `metaPhone()` → `880…` (accepts `01…`, `+880…`, `880…`, `00880…`, spaces/dashes),
+  `metaEmail()` (trim/lowercase/validate), `metaPersonName()` (fn/ln split, latin letters
+  only — a Bangla-only name is dropped instead of hashing to a value that can never
+  match), `metaIp()` (private/loopback/`0.0.0.0` are not match signals), `metaFbp()` /
+  `metaFbc()` / `metaFbcFromClid()`. Values that cannot be hashed in Meta's format are
+  omitted, never sent as noise.
+- **`lib/capi.ts`** builds `user_data` through `buildMetaUserData()`, which always carries
+  `external_id`, `country`, fbp/fbc/IP/UA and every PII key available, and returns the
+  keys it sent plus a `pii` list. A PII-less event is logged
+  (`[capi] AddToCart: no PII match key …`) and stored as `piiKeys` on the tracking row.
+- **Anonymous visitor id (`sz_uid`)**: created by a new head snippet
+  (`id="sz-match-boot"`) *before* the pixel base code, used as `external_id` in the
+  pixel's single `fbq('init', …)` and as a hashed `external_id` in every CAPI call. It is
+  also stored in the order's `attribution`, so the server-side Purchase joins the same
+  profile as the guest's AddToCart. No PII, first-party, 400 days, SameSite=Lax.
+- **`_fbp` bootstrap**: the same snippet writes a Meta-format `_fbp`
+  (`fb.1.<ms>.<random>`) when the cookie is absent; fbevents.js reuses it. The raw
+  `fbclid` is now kept in `sz_fbclid`, and `/api/track/event` rebuilds an `fbc` from it
+  when the pixel never wrote `_fbc`.
+- **Identity cache widened**: `setTrackingEmail()` / `setTrackingName()` join
+  `setTrackingPhone()` and are called from login, register, account, checkout (as the
+  fields are typed), newsletter subscribe and the order-success page, so the browser pixel
+  and CAPI carry `em`/`ph`/`fn`/`ln` from then on. The checkout's visitor id rides along
+  in `attribution`; `meta-purchase.ts` forwards `visitorId` + `fbclid`.
+- **`/api/track/event`** also reads `_fbp`, `_fbc`, `sz_fbc`, `sz_fbclid` and `sz_uid`
+  from the request cookies, so a beacon (or an older client) can no longer produce a
+  match-less event, and `event_source_url` is stripped through `safeTrackingUrl`.
+- **Admin → Tracking** now shows a "Meta match data" card (`N of M recent CAPI events
+  carried em/ph/fn/ln`) plus a per-row `no em/ph — anonymous` marker — the same
+  measurement Events Manager uses, verifiable from the dashboard. "Send Test Event"
+  sends phone + email + name so one click proves the whole path.
+
+Tests: `tests/meta-match.test.cjs` (new, 8 tests) pins the normalisation, the assembled
+`user_data`, the PII reporting and the browser/server shared visitor id;
+`tests/purchase-tracking-guards.test.cjs` now loads the real normaliser.
+
+Honest limit: a first-time visitor who has given us nothing still has no PII to send —
+that is structural, and Meta's check will keep flagging exactly those events. The moment a
+phone/email is typed at checkout, used to log in, or entered in the newsletter, that
+identity is cached and every later event carries it (and the order's Purchase always has
+phone + name, plus email when given).
+
+## 24 · "Meta shows 20 orders, my dashboard shows 14" — Ads vs Site reconciliation (2026-12-26)
+
+Reported by the shop owner: Ads Manager counts 20 purchases, the admin dashboard counts 14.
+Nothing is broken in the checkout — the two numbers answer different questions, and one of
+the answers was measurable from our own data. New page: **Admin → Growth tools → Ads vs
+Site** (`/admin/tracking/reconcile`), plus a link in Tracking & Pixels.
+
+What the page measures (all in one pure function, `lib/meta-reconcile.ts`, so it is tested
+without a database):
+
+- **Orders per deployment channel.** This store runs a VPS storefront *and* a Vercel
+  deployment; each panel isolates its own orders (`Order.channel`,
+  `lib/deploy-channel.ts`, `app/api/admin/orders/route.ts`), and **both send Purchase to
+  the same Meta dataset**. Meta adds them up, a panel does not. `?channel=all` on Orders
+  shows both.
+- **Purchase events the server actually sent and Meta accepted** (distinct event ids from
+  `TrackingEvent where name="Purchase" and source="capi"`), matched against order codes.
+- **Orphan event ids** — purchases Meta counted that no order here explains: the “Send
+  Test Event” button used without a Test Event Code, manual resends, legacy ids, or a
+  second site on the same pixel.
+- **Pixel-only ids** — browser events whose id the server never used, i.e. one sale Meta
+  could count twice because the pixel and CAPI did not share an event id.
+- **Orders that never reached Meta** (these make Meta *under*-count).
+- **Cancelled/returned orders** that Meta keeps counting, and a day-by-day table in
+  Asia/Dhaka so the range can be compared with Ads Manager directly.
+
+`app/api/admin/tracking/test/route.ts` now **requires a Test Event Code** for both Meta and
+TikTok: without one, that button recorded a genuine Purchase in the dataset, so every click
+inflated Ads Manager and attributed “conversions with no order behind them”. The error
+message says exactly whose count it would have corrupted.
+
+`tests/meta-reconcile.test.cjs` (new, 6 tests) covers the two-deployment split, orphan ids,
+retry dedup, pixel-only ids, orders without events and Dhaka day bucketing.
+
+How to read a real gap, in order of likelihood: (1) the other deployment sells into the
+same pixel — check `event_source_url` on the Purchase rows in Events Manager; (2) the range
+or time zone differs (set the ad account to Asia/Dhaka and compare per day); (3) test
+events / a GTM Meta Purchase tag without `meta_event_id`; (4) cancelled orders Meta still
+counts. Only after 1–3 are excluded is it a real tracking bug.
+
+## 25 · Full-site audit: ek dead admin link, ek search-index bug, ar config drift (2026-12-26)
+
+"Full website ta check kore dekho kono issue ache kina" — so the pass was whole-repo, not one
+page: 49 pages and 94 API routes were resolved against the filesystem, every `fetch`/`afetch`
+call was matched to the HTTP methods its route file actually exports, every admin API route was
+checked for a permission guard, every `"use client"` file was checked for server-only imports
+(and the reverse), plus XSS sinks, SQL, CSRF/origin rules, env drift and the deploy stack.
+Nine defects were found and fixed (§1–§7); what could not be executed in this environment, and
+what must be run on the real box, is stated at the end.
+
+### 1. `/admin/backup` was a 404 — the sidebar linked to a screen that did not exist
+
+`components/admin-sidebar.tsx` has carried `{ href: "/admin/backup" }` while no page or API
+existed, so the one link a shop owner would reach for before a risky change was a dead end.
+New:
+
+- `app/admin/(panel)/backup/page.tsx` + `client.tsx` — lists existing snapshots (name, size,
+  age), **Create**, **Download**, **Delete**, **Restore**, keeps the last `KEEP_DEFAULT`, and
+  shows the cron line. Restore requires typing `RESTORE` because it overwrites the live
+  database; creating is capped at 6 per 5 minutes per admin.
+- `app/api/admin/backup/route.ts` — `create | restore | prune`; `app/api/admin/backup/download/route.ts`
+  — streams the file with `Content-Disposition`, `no-store`, and a `resolveBackup()` path guard
+  so `?id=../../.env` cannot escape the backup folder.
+- Both are **SUPER_ADMIN only** (`requireAdmin(…, "settings")` and then an explicit
+  `role === "SUPER_ADMIN"` check), not "anyone with dashboard access" — a restore truncates
+  every table, and a dump is every customer's PII.
+- The screen says plainly that on Vercel the filesystem is ephemeral: snapshots there survive
+  until the next deploy and no longer. Download them, or run the cron on the VPS.
+
+Why the link could have stayed dead even after this fix: `.gitignore` had an **unanchored**
+`backup/` line, which matches any directory named `backup` at any depth — including
+`app/admin/(panel)/backup/` and `app/api/admin/backup/`. The screen worked on the machine that
+created it and was simply never committed; on the server the route stayed a 404. The pattern is
+now `/backup/` + `/backups` (data folders at the repo root only), and `git status` lists the new
+files, which is how the problem was caught.
+
+### 2. …and on the VPS the backups were being deleted by every redeploy
+
+`deploy/docker-compose.vps.yml` mounted only `uploads:`. Backup files live at `/app/backups`
+(`BACKUP_DIR`, default `./backups`), which sat inside the container layer — `docker compose up
+--build` recreates the container and takes every snapshot with it. So the disaster-recovery
+tool was storing its disaster recovery inside the thing that gets replaced. Fixed in three
+places, because a named volume alone is not enough:
+
+- compose: `backups:/app/backups` + the volume declaration;
+- `Dockerfile`: `mkdir -p /app/backups` before `chown`, so a **new** volume inherits uid 1001;
+- `docker-entrypoint.sh`: `chown` on `/app/backups` next to the existing `uploads` fix, because
+  an **existing** deployment's new volume is created root-owned and "Create backup" would then
+  answer EACCES — the same class of bug the entrypoint was written for.
+- `deploy/README-VPS.md`: a short table of what is in `pgdata` / `uploads` / `backups` and the
+  `docker compose cp` line to get a copy off the box.
+
+### 3. robots.txt and sitemap.xml pointed at `http://localhost:3000`
+
+`app/robots.ts` and `app/sitemap.ts` were the only two of nineteen files whose fallback was
+localhost instead of the real domain. With `NEXT_PUBLIC_SITE_URL` unset — or set to an empty
+string, which a dashboard field happily stores — the site published
+`Sitemap: http://localhost:3000/sitemap.xml`, and every URL in the sitemap was localhost. The
+shop looked perfect in a browser while Google was told the catalogue lives on the owner's
+laptop. There is now one `siteBase()` in `lib/seo.ts` (fallback
+`https://sinzooffcial.com`, blank = unset, trailing slashes stripped, scheme added when
+missing) used by both, pinned by `tests/site-base.test.cjs`.
+
+**Confirmed live, not theoretical.** Fetched while auditing:
+
+```
+$ curl https://sinzooffcial.com/robots.txt
+User-Agent: *
+Allow: /
+Disallow: /admin …
+Sitemap: http://localhost:3000/sitemap.xml          ← what Google reads today
+```
+
+…while `https://sinzooffcial.com/sitemap.xml` lists the correct `https://sinzooffcial.com/…`
+URLs. Two files, same env var, different answers — because `sitemap.ts` declares
+`dynamic = "force-dynamic"` and `robots.ts` did not, so robots.txt was **baked at build time**
+inside the Docker image (the Dockerfile deliberately passes no `NEXT_PUBLIC_*` build args) and
+kept serving the build-time localhost forever. `robots.ts` is now `force-dynamic` as well, so
+the origin is read from the runtime environment and cannot be frozen into an image again.
+
+### 4. `/invoice/<code>` was indexable
+
+`/order/success` had `robots: { index: false }`; the invoice page — which prints the buyer's
+name, phone, address and line items once the phone is entered — had no directive, and
+`robots.ts` disallowed only `/admin`, `/api`, `/checkout`, `/cart`. A URL alone identifies the
+order, so it may not appear as a search snippet. Added `robots: { index: false, follow: false }`
+to the page and `/order/`, `/invoice/`, `/account` to the disallow list.
+
+### 5. Turnstile: right secret, wrong env name — and a lockout path
+
+`lib/settings.ts` read `TURNSTILE_SITE_KEY` while the deployment sets
+`NEXT_TURNSTILE_SITE_KEY`, so the widget never rendered while the **secret** was found and
+enforced: the admin login answered "security check failed" to every attempt, with no widget on
+screen to satisfy. Now every spelling is accepted (`TURNSTILE_*`, `NEXT_TURNSTILE_*`,
+`NEXT_PUBLIC_TURNSTILE_*`), and `lib/turnstile.ts` fails **open with a warning** when a secret
+exists but no site key does — a half-configured install must not brick the panel, because the
+browser has no way to produce a token when the widget cannot render.
+
+### 6. `/api/account/update` had no rate limit
+
+It is the only authenticated storefront mutation, and its password branch runs
+`bcrypt.compare` + `bcrypt.hash` (~10 rounds each). A logged-in session could grind the CPU or
+guess a password at full speed. Now 20 requests / 10 minutes per **customer id** (not per IP,
+so one shared campus/NAT address does not punish the rest of the shop).
+
+### 7. Small ones, same pass
+
+- A `seo.siteUrl`/`NEXT_PUBLIC_SITE_URL` ending in `/` produced `https://…com//products/slug`
+  in the review-request SMS and the back-in-stock SMS. Normalised (`lib/review-request.ts`,
+  `lib/waitlist.ts`).
+- `.env.example` documented a WhatsApp linked-device bridge as **"REQUIRED in production"**
+  (`WA_BRIDGE_KEY`/`WA_BRIDGE_PORT`/`WA_WORKER_KEY`, `/api/wa/*`, `scripts/wa-worker.js`) —
+  none of it exists in the code any more, and no file reads those keys. Replaced with a note;
+  added the keys that *are* read but were undocumented: `TURNSTILE_*`, `GOOGLE_CLIENT_*`,
+  `FRAUD_API_ALLOWLIST`, `BACKUP_DIR`.
+
+### Verified clean (so nobody re-reports them)
+
+- **Routes:** every `fetch("/api/…")` call matches an existing route *and* an exported method
+  (the audit's own false positives — `orders/[id]/fraudcheck`, `push` — were checked by hand
+  and are real).
+- **Authorization:** every `app/api/admin/**` route is permission-guarded except the five that
+  must not be (`login`, `login/2fa`, `logout`, `forgot-password`, `reset-password`). The CSV
+  export picks its permission per `type` and neutralises formula injection.
+- **Client/server boundary:** zero `"use client"` files importing `lib/db`/`lib/auth`/`fs`, zero
+  files using hooks without the directive.
+- **Secrets in HTML:** the `#sz-cfg` blob comes from `publicSettings()`, a whitelist — access
+  tokens, courier secret and Google secret never reach a browser. `/api/public-config` exposes
+  one key.
+- **XSS / SQL:** no user data reaches `dangerouslySetInnerHTML` (the size chart is sanitised
+  server-side), no `eval`, no interpolated SQL from request data.
+- `npm run test:unit` **482/482**, `npm run test:touch` **55/0**, `tsc --noEmit` unchanged at
+  the 29 pre-existing Prisma errors.
+
+### Deployment check against the real Vercel project (read-only)
+
+Pulled the project's environment-variable names and the deployment for `f347cc6` (values not
+read — they are marked sensitive):
+
+- **The Turnstile diagnosis is exact.** Production has `NEXT_TURNSTILE_SITE_KEY` +
+  `TURNSTILE_SECRET_KEY` and no `TURNSTILE_SITE_KEY` — the widget could never render while the
+  secret was enforced (§5). Both are runtime-only, which is fine: the server reads them per
+  request. They are set for **production only**, so admin login on a preview URL is unguarded
+  by design (preview is SSO-protected).
+- **No `CRON_SECRET`, and the project has no crons** (`crons: []`, no `vercel.json` in the
+  repo). `isRecoveryCron()` fails closed, so nothing calls
+  `/api/admin/abandoned-recover` on Vercel: the “automatic recovery” switch in Admin →
+  Marketing does nothing on that deployment. It has to run on the VPS
+  (`docker compose --profile recovery up -d recovery`) **or** be scheduled from Vercel with a
+  ≥32-character `CRON_SECRET`. Deliberately not added here — turning it on in both places
+  would send every abandonment e-mail twice.
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are absent, so “Continue with Google” is hidden
+  on the live site (phone login still works). `META_TEST_EVENT_CODE` is present in
+  **production**: check in Admin → Settings → Tracking that it is empty, or every Purchase is
+  routed to Events Manager → Test Events instead of the real dataset.
+- The preview build for `f347cc6` finished **READY**, i.e. the whole tree — the new backup page
+  and both API routes included — compiles in a real `next build`; that covers the build gap
+  below.
+
+### Not verified here — please run on the real box
+
+This sandbox has no database and cannot run `prisma generate` (offline), so `npm run build`
+locally, `scripts/smoke.js` and `api-regressions` were **not** executed. The build side is
+covered by the Vercel preview above (READY); the database side is not — run `npm run check`
+plus a smoke on the VPS. And the backup screen has only been type-checked against a real
+database: click **Create** once on a live deployment (expect a file in `/app/backups` and a row
+in the list) before trusting it with a restore, and keep `deploy/backup` (pg_dump) as the
+independent copy.

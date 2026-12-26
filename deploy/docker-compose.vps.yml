@@ -40,7 +40,9 @@ services:
       DEPLOY_CHANNEL: vps
       # Next.js memory cap inside the container (leave headroom for spikes + swap)
       NODE_OPTIONS: --max-old-space-size=768
-    volumes: [uploads:/app/public/uploads]
+    # backups:/app/backups keeps Admin > Backup snapshots alive across `up --build`,
+    # which recreates the container and would otherwise throw every snapshot away
+    volumes: [uploads:/app/public/uploads, backups:/app/backups]
     deploy:
       resources:
         limits: { memory: 896M }
@@ -74,3 +76,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  backups:

@@ -89,7 +89,10 @@ export async function POST(req: Request) {
     // Only attribution strings are meaningful; an object in utm_source used to
     // throw in detectSource() and turn an otherwise valid order into a 500.
     const attribution: Record<string, string> = {};
-    for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "fbp", "fbc", "referrer"]) {
+    // "uid" is the anonymous first-party visitor id (components/store.tsx): the Meta
+    // Purchase below runs on the server, where no browser cookie exists, so this is how
+    // the order keeps the same external_id as the pixel events that led to it.
+    for (const key of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid", "fbp", "fbc", "uid", "referrer"]) {
       if (typeof body.attribution?.[key] === "string") attribution[key] = body.attribution[key].slice(0, 2000);
     }
 

@@ -29,9 +29,10 @@ public/uploads/*
 *.log
 .DS_Store
 *.tsbuildinfo
-backup/
-
-# database backups written by admin → Backup (never commit customer data)
+# An unanchored `backup/` matched ANY directory with that name, including the admin screen
+# at app/admin/(panel)/backup/ and its API route — the page ran locally and then silently
+# never shipped, so /admin/backup stayed a 404 in production. Anchor the data folders only.
+/backup/
 /backups
 
 # WhatsApp multi-device sessions (keys NEVER in the repo)
