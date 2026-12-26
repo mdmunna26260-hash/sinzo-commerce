@@ -1181,6 +1181,23 @@ laptop. There is now one `siteBase()` in `lib/seo.ts` (fallback
 `https://sinzooffcial.com`, blank = unset, trailing slashes stripped, scheme added when
 missing) used by both, pinned by `tests/site-base.test.cjs`.
 
+**Confirmed live, not theoretical.** Fetched while auditing:
+
+```
+$ curl https://sinzooffcial.com/robots.txt
+User-Agent: *
+Allow: /
+Disallow: /admin …
+Sitemap: http://localhost:3000/sitemap.xml          ← what Google reads today
+```
+
+…while `https://sinzooffcial.com/sitemap.xml` lists the correct `https://sinzooffcial.com/…`
+URLs. Two files, same env var, different answers — because `sitemap.ts` declares
+`dynamic = "force-dynamic"` and `robots.ts` did not, so robots.txt was **baked at build time**
+inside the Docker image (the Dockerfile deliberately passes no `NEXT_PUBLIC_*` build args) and
+kept serving the build-time localhost forever. `robots.ts` is now `force-dynamic` as well, so
+the origin is read from the runtime environment and cannot be frozen into an image again.
+
 ### 4. `/invoice/<code>` was indexable
 
 `/order/success` had `robots: { index: false }`; the invoice page — which prints the buyer's
@@ -1235,10 +1252,37 @@ so one shared campus/NAT address does not punish the rest of the shop).
 - `npm run test:unit` **482/482**, `npm run test:touch` **55/0**, `tsc --noEmit` unchanged at
   the 29 pre-existing Prisma errors.
 
+### Deployment check against the real Vercel project (read-only)
+
+Pulled the project's environment-variable names and the deployment for `f347cc6` (values not
+read — they are marked sensitive):
+
+- **The Turnstile diagnosis is exact.** Production has `NEXT_TURNSTILE_SITE_KEY` +
+  `TURNSTILE_SECRET_KEY` and no `TURNSTILE_SITE_KEY` — the widget could never render while the
+  secret was enforced (§5). Both are runtime-only, which is fine: the server reads them per
+  request. They are set for **production only**, so admin login on a preview URL is unguarded
+  by design (preview is SSO-protected).
+- **No `CRON_SECRET`, and the project has no crons** (`crons: []`, no `vercel.json` in the
+  repo). `isRecoveryCron()` fails closed, so nothing calls
+  `/api/admin/abandoned-recover` on Vercel: the “automatic recovery” switch in Admin →
+  Marketing does nothing on that deployment. It has to run on the VPS
+  (`docker compose --profile recovery up -d recovery`) **or** be scheduled from Vercel with a
+  ≥32-character `CRON_SECRET`. Deliberately not added here — turning it on in both places
+  would send every abandonment e-mail twice.
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are absent, so “Continue with Google” is hidden
+  on the live site (phone login still works). `META_TEST_EVENT_CODE` is present in
+  **production**: check in Admin → Settings → Tracking that it is empty, or every Purchase is
+  routed to Events Manager → Test Events instead of the real dataset.
+- The preview build for `f347cc6` finished **READY**, i.e. the whole tree — the new backup page
+  and both API routes included — compiles in a real `next build`; that covers the build gap
+  below.
+
 ### Not verified here — please run on the real box
 
-This sandbox has no database and cannot run `prisma generate` (offline), so `npm run build`,
-`scripts/smoke.js` and `api-regressions` were **not** executed: run `npm run check` plus a
-smoke on the VPS. The backup screen itself has only been type-checked — click **Create** once
-on a real deployment (expect a file in `/app/backups` and a row in the list) before trusting it
-with a restore, and keep `deploy/backup` (pg_dump) as the independent copy.
+This sandbox has no database and cannot run `prisma generate` (offline), so `npm run build`
+locally, `scripts/smoke.js` and `api-regressions` were **not** executed. The build side is
+covered by the Vercel preview above (READY); the database side is not — run `npm run check`
+plus a smoke on the VPS. And the backup screen has only been type-checked against a real
+database: click **Create** once on a live deployment (expect a file in `/app/backups` and a row
+in the list) before trusting it with a restore, and keep `deploy/backup` (pg_dump) as the
+independent copy.
