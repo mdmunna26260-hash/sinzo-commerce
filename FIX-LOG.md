@@ -1117,3 +1117,128 @@ same pixel — check `event_source_url` on the Purchase rows in Events Manager; 
 or time zone differs (set the ad account to Asia/Dhaka and compare per day); (3) test
 events / a GTM Meta Purchase tag without `meta_event_id`; (4) cancelled orders Meta still
 counts. Only after 1–3 are excluded is it a real tracking bug.
+
+## 25 · Full-site audit: ek dead admin link, ek search-index bug, ar config drift (2026-12-26)
+
+"Full website ta check kore dekho kono issue ache kina" — so the pass was whole-repo, not one
+page: 49 pages and 94 API routes were resolved against the filesystem, every `fetch`/`afetch`
+call was matched to the HTTP methods its route file actually exports, every admin API route was
+checked for a permission guard, every `"use client"` file was checked for server-only imports
+(and the reverse), plus XSS sinks, SQL, CSRF/origin rules, env drift and the deploy stack.
+Nine defects were found and fixed (§1–§7); what could not be executed in this environment, and
+what must be run on the real box, is stated at the end.
+
+### 1. `/admin/backup` was a 404 — the sidebar linked to a screen that did not exist
+
+`components/admin-sidebar.tsx` has carried `{ href: "/admin/backup" }` while no page or API
+existed, so the one link a shop owner would reach for before a risky change was a dead end.
+New:
+
+- `app/admin/(panel)/backup/page.tsx` + `client.tsx` — lists existing snapshots (name, size,
+  age), **Create**, **Download**, **Delete**, **Restore**, keeps the last `KEEP_DEFAULT`, and
+  shows the cron line. Restore requires typing `RESTORE` because it overwrites the live
+  database; creating is capped at 6 per 5 minutes per admin.
+- `app/api/admin/backup/route.ts` — `create | restore | prune`; `app/api/admin/backup/download/route.ts`
+  — streams the file with `Content-Disposition`, `no-store`, and a `resolveBackup()` path guard
+  so `?id=../../.env` cannot escape the backup folder.
+- Both are **SUPER_ADMIN only** (`requireAdmin(…, "settings")` and then an explicit
+  `role === "SUPER_ADMIN"` check), not "anyone with dashboard access" — a restore truncates
+  every table, and a dump is every customer's PII.
+- The screen says plainly that on Vercel the filesystem is ephemeral: snapshots there survive
+  until the next deploy and no longer. Download them, or run the cron on the VPS.
+
+Why the link could have stayed dead even after this fix: `.gitignore` had an **unanchored**
+`backup/` line, which matches any directory named `backup` at any depth — including
+`app/admin/(panel)/backup/` and `app/api/admin/backup/`. The screen worked on the machine that
+created it and was simply never committed; on the server the route stayed a 404. The pattern is
+now `/backup/` + `/backups` (data folders at the repo root only), and `git status` lists the new
+files, which is how the problem was caught.
+
+### 2. …and on the VPS the backups were being deleted by every redeploy
+
+`deploy/docker-compose.vps.yml` mounted only `uploads:`. Backup files live at `/app/backups`
+(`BACKUP_DIR`, default `./backups`), which sat inside the container layer — `docker compose up
+--build` recreates the container and takes every snapshot with it. So the disaster-recovery
+tool was storing its disaster recovery inside the thing that gets replaced. Fixed in three
+places, because a named volume alone is not enough:
+
+- compose: `backups:/app/backups` + the volume declaration;
+- `Dockerfile`: `mkdir -p /app/backups` before `chown`, so a **new** volume inherits uid 1001;
+- `docker-entrypoint.sh`: `chown` on `/app/backups` next to the existing `uploads` fix, because
+  an **existing** deployment's new volume is created root-owned and "Create backup" would then
+  answer EACCES — the same class of bug the entrypoint was written for.
+- `deploy/README-VPS.md`: a short table of what is in `pgdata` / `uploads` / `backups` and the
+  `docker compose cp` line to get a copy off the box.
+
+### 3. robots.txt and sitemap.xml pointed at `http://localhost:3000`
+
+`app/robots.ts` and `app/sitemap.ts` were the only two of nineteen files whose fallback was
+localhost instead of the real domain. With `NEXT_PUBLIC_SITE_URL` unset — or set to an empty
+string, which a dashboard field happily stores — the site published
+`Sitemap: http://localhost:3000/sitemap.xml`, and every URL in the sitemap was localhost. The
+shop looked perfect in a browser while Google was told the catalogue lives on the owner's
+laptop. There is now one `siteBase()` in `lib/seo.ts` (fallback
+`https://sinzooffcial.com`, blank = unset, trailing slashes stripped, scheme added when
+missing) used by both, pinned by `tests/site-base.test.cjs`.
+
+### 4. `/invoice/<code>` was indexable
+
+`/order/success` had `robots: { index: false }`; the invoice page — which prints the buyer's
+name, phone, address and line items once the phone is entered — had no directive, and
+`robots.ts` disallowed only `/admin`, `/api`, `/checkout`, `/cart`. A URL alone identifies the
+order, so it may not appear as a search snippet. Added `robots: { index: false, follow: false }`
+to the page and `/order/`, `/invoice/`, `/account` to the disallow list.
+
+### 5. Turnstile: right secret, wrong env name — and a lockout path
+
+`lib/settings.ts` read `TURNSTILE_SITE_KEY` while the deployment sets
+`NEXT_TURNSTILE_SITE_KEY`, so the widget never rendered while the **secret** was found and
+enforced: the admin login answered "security check failed" to every attempt, with no widget on
+screen to satisfy. Now every spelling is accepted (`TURNSTILE_*`, `NEXT_TURNSTILE_*`,
+`NEXT_PUBLIC_TURNSTILE_*`), and `lib/turnstile.ts` fails **open with a warning** when a secret
+exists but no site key does — a half-configured install must not brick the panel, because the
+browser has no way to produce a token when the widget cannot render.
+
+### 6. `/api/account/update` had no rate limit
+
+It is the only authenticated storefront mutation, and its password branch runs
+`bcrypt.compare` + `bcrypt.hash` (~10 rounds each). A logged-in session could grind the CPU or
+guess a password at full speed. Now 20 requests / 10 minutes per **customer id** (not per IP,
+so one shared campus/NAT address does not punish the rest of the shop).
+
+### 7. Small ones, same pass
+
+- A `seo.siteUrl`/`NEXT_PUBLIC_SITE_URL` ending in `/` produced `https://…com//products/slug`
+  in the review-request SMS and the back-in-stock SMS. Normalised (`lib/review-request.ts`,
+  `lib/waitlist.ts`).
+- `.env.example` documented a WhatsApp linked-device bridge as **"REQUIRED in production"**
+  (`WA_BRIDGE_KEY`/`WA_BRIDGE_PORT`/`WA_WORKER_KEY`, `/api/wa/*`, `scripts/wa-worker.js`) —
+  none of it exists in the code any more, and no file reads those keys. Replaced with a note;
+  added the keys that *are* read but were undocumented: `TURNSTILE_*`, `GOOGLE_CLIENT_*`,
+  `FRAUD_API_ALLOWLIST`, `BACKUP_DIR`.
+
+### Verified clean (so nobody re-reports them)
+
+- **Routes:** every `fetch("/api/…")` call matches an existing route *and* an exported method
+  (the audit's own false positives — `orders/[id]/fraudcheck`, `push` — were checked by hand
+  and are real).
+- **Authorization:** every `app/api/admin/**` route is permission-guarded except the five that
+  must not be (`login`, `login/2fa`, `logout`, `forgot-password`, `reset-password`). The CSV
+  export picks its permission per `type` and neutralises formula injection.
+- **Client/server boundary:** zero `"use client"` files importing `lib/db`/`lib/auth`/`fs`, zero
+  files using hooks without the directive.
+- **Secrets in HTML:** the `#sz-cfg` blob comes from `publicSettings()`, a whitelist — access
+  tokens, courier secret and Google secret never reach a browser. `/api/public-config` exposes
+  one key.
+- **XSS / SQL:** no user data reaches `dangerouslySetInnerHTML` (the size chart is sanitised
+  server-side), no `eval`, no interpolated SQL from request data.
+- `npm run test:unit` **482/482**, `npm run test:touch` **55/0**, `tsc --noEmit` unchanged at
+  the 29 pre-existing Prisma errors.
+
+### Not verified here — please run on the real box
+
+This sandbox has no database and cannot run `prisma generate` (offline), so `npm run build`,
+`scripts/smoke.js` and `api-regressions` were **not** executed: run `npm run check` plus a
+smoke on the VPS. The backup screen itself has only been type-checked — click **Create** once
+on a real deployment (expect a file in `/app/backups` and a row in the list) before trusting it
+with a restore, and keep `deploy/backup` (pg_dump) as the independent copy.

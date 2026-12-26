@@ -58,8 +58,12 @@ APP_USER="${APP_USER:-sinzo}"
 if [ "$(id -u)" = "0" ] && command -v setpriv >/dev/null 2>&1 && id "$APP_USER" >/dev/null 2>&1; then
   # Only the directory the app actually writes to; chowning all of /app every boot
   # would be slow and would fight the image's own ownership.
-  mkdir -p /app/public/uploads/wa
+  mkdir -p /app/public/uploads/wa /app/backups
   chown -R "$APP_UID:$APP_UID" /app/public/uploads 2>/dev/null || echo "[boot] could not chown uploads — uploads may fail"
+  # Admin > Backup writes SQLite/pg snapshots here. The `backups:` named volume is
+  # created root-owned on the first upgrade, so without this chown "Create backup"
+  # answers EACCES and the only disaster-recovery tool in the panel is dead.
+  chown -R "$APP_UID:$APP_UID" /app/backups 2>/dev/null || echo "[boot] could not chown backups — Admin > Backup will fail"
   # npm/next want a writable cache + tmp even as an unprivileged user.
   chown "$APP_UID:$APP_UID" /tmp 2>/dev/null || true
   echo "[boot] dropping privileges to $APP_USER (uid $APP_UID)"

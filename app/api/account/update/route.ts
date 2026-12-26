@@ -4,10 +4,19 @@ import { db } from "@/lib/db";
 import { getCustomerSessionFromRequest, createCustomerToken, customerCookie } from "@/lib/customer-auth";
 import { normalizeBDPhone, isValidBDPhone } from "@/lib/phone";
 import { ALLOW_URL_TOKEN } from "@/lib/session-token";
+import { rateLimit } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const s = await getCustomerSessionFromRequest(req);
   if (!s) return NextResponse.json({ error: "Not logged in" }, { status: 401 });
+  /* This is the only authenticated mutation on the storefront, and one of its branches runs
+     bcrypt.compare + bcrypt.hash (2 × ~100ms of CPU, 10 rounds each). Without a limiter a
+     logged-in session could be used to grind the box: a few hundred requests/second of
+     password guesses, or just hashing, would starve every other request. Keyed by customer
+     (not IP) so a shared campus/NAT address is not punished for one account's behaviour. */
+  if (!rateLimit(`acct-update:${s.id}`, 20, 10 * 60 * 1000)) {
+    return NextResponse.json({ error: "Onektu beshi attempt — 10 minute por abar chesta korun" }, { status: 429 });
+  }
   try {
     const { name, email, phone, address, area, currentPassword, newPassword } = await req.json();
     const data: any = {};

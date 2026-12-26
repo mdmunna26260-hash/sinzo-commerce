@@ -62,11 +62,11 @@ COPY --from=builder /app/scripts/abandoned-worker.js ./scripts/abandoned-worker.
 COPY --from=builder /app/next.config.mjs ./next.config.mjs
 # entrypoint: runs prisma/migrate-from-neon.js first when MIGRATE_ON_BOOT is set in the panel, then the app
 COPY --from=builder /app/docker-entrypoint.sh /usr/local/bin/sinzo-entrypoint.sh
-# The app only needs to write inside public/uploads (WhatsApp media) — everything else is
-# read-only at runtime. Owning the tree as the unprivileged user is what lets the container
+# The app only needs to write inside public/uploads (WhatsApp media) and backups/
+# (Admin > Backup snapshots) — everything else is read-only at runtime. Owning the tree as the unprivileged user is what lets the container
 # stop running as root without breaking uploads.
 RUN chmod +x /usr/local/bin/sinzo-entrypoint.sh \
- && mkdir -p /app/public/uploads/wa \
+ && mkdir -p /app/public/uploads/wa /app/backups \
  && chown -R sinzo:sinzo /app
 EXPOSE 3000
 # Deliberately NOT `USER sinzo`: the entrypoint has to start as root so it can chown a

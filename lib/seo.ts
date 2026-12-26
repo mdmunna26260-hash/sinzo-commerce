@@ -21,6 +21,18 @@ export const GARMENT_KEYWORDS = [
   "cash on delivery", "cod", "dhaka", "bangladesh", "online shopping bangladesh",
 ];
 
+/** The store's canonical origin — ONE fallback for the whole app.
+ * Fifteen files hard-coded `https://sinzooffcial.com` while the sitemap and robots.txt
+ * fell back to `http://localhost:3000`, so a deployment with NEXT_PUBLIC_SITE_URL unset
+ * (or set to "") advertised a localhost sitemap to Google. Trailing slashes are stripped
+ * too, otherwise the URLs came out as `https://shop//products`. */
+export const FALLBACK_SITE_URL = "https://sinzooffcial.com";
+export function siteBase(): string {
+  const raw = String(process.env.NEXT_PUBLIC_SITE_URL || "").trim() || FALLBACK_SITE_URL;
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : "https://" + raw;
+  return withScheme.replace(/\/+$/, "");
+}
+
 /** Combined keyword string for meta tags. */
 export function seoKeywords(extra: string[] = []): string {
   const all = [...BRAND_KEYWORDS, ...GARMENT_KEYWORDS, ...extra]

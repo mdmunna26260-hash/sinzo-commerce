@@ -7,6 +7,14 @@ export async function verifyTurnstile(token: string | undefined | null, remoteIp
   const s = envFallback(await getSettings());
   const secret = s.integrations?.turnstileSecretKey || "";
   if (!secret) return true; // not configured → don't block login
+  /* A secret without a site key is a HALF-configured install: the browser can never render
+     the widget, so it can never produce a token, and enforcing the check would lock every
+     admin (including the owner) out of the panel with "security check failed". Fail open
+     and say so instead of bricking the login screen. */
+  if (!s.integrations?.turnstileSiteKey) {
+    console.warn("[turnstile] secret is set but no site key is configured — verification skipped, admin login stays open");
+    return true;
+  }
   if (!token) return false;
   try {
     const body = new URLSearchParams({ secret, response: token });

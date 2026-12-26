@@ -30,7 +30,7 @@ export async function notifyWaitlistEntry(entry: WaitlistEntry, s: SettingsMap):
   const product = await db.product.findUnique({ where: { id: entry.productId }, select: { title: true, slug: true } });
   const variant = entry.variantId ? await db.productVariant.findUnique({ where: { id: entry.variantId }, select: { size: true, color: true } }) : null;
   const vLabel = variant ? [variant.size, variant.color].filter(Boolean).join(" · ") : null;
-  const base = (s as any).seo?.siteUrl || process.env.NEXT_PUBLIC_SITE_URL || "https://sinzooffcial.com";
+  const base = String((s as any).seo?.siteUrl || process.env.NEXT_PUBLIC_SITE_URL || "https://sinzooffcial.com").replace(/\/+$/, "");
   const url = product ? `${base}/products/${product.slug}` : base;
   const msg = waitlistMessage(product?.title || "product", vLabel, url);
   const contact = entry.contact.trim();
