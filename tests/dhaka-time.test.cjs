@@ -32,11 +32,18 @@ test('server timezone does not alter Dhaka report boundaries', () => {
   const results = ['UTC', 'America/New_York', 'Asia/Tokyo', 'Asia/Dhaka'].map(TZ => execFileSync(process.execPath, ['-e', script], { env: { ...process.env, TZ }, encoding: 'utf8' }).trim());
   assert.equal(new Set(results).size, 1);
 });
-test('dashboard, analytics and order date filter use explicit store timezone', () => {
+test('dashboard, analytics and order date filters use explicit store timezone', () => {
   const dashboard = fs.readFileSync('app/admin/(panel)/dashboard/page.tsx', 'utf8');
   const analytics = fs.readFileSync('app/admin/(panel)/analytics/page.tsx', 'utf8');
-  const orders = fs.readFileSync('app/admin/(panel)/orders/client.tsx', 'utf8');
+  // The order date filter moved from the browser (dhakaDateKey on a rendered row) into the
+  // query (lib/order-filters.ts), so the assertion follows it: the day boundaries must still be
+  // Dhaka's, computed by dhaka-day helpers rather than Date arithmetic on the server's clock.
+  const filters = fs.readFileSync('lib/order-filters.ts', 'utf8');
+  const ordersPage = fs.readFileSync('app/admin/(panel)/orders/page.tsx', 'utf8');
   assert.match(dashboard, /dhakaDayStart\(now\)/); assert.match(dashboard, /lt: startTomorrow/);
   assert.match(analytics, /import \{ resolveRange \} from "@\/lib\/reports"/);
-  assert.match(orders, /dhakaDateKey\(d\)/);
+  assert.match(ordersPage, /orderFilterWhere/);
+  assert.match(filters, /dhakaDayStart\(now/);
+  assert.match(filters, /dhakaMidnight\(/);
+  assert.doesNotMatch(filters, /86_400_000|86400000|setHours/); // no hand-rolled day maths
 });

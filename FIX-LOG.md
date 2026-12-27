@@ -1309,3 +1309,73 @@ the screen.
   tap must not open the card, and the copied string must be the bare id.
 
 Verified: unit 482/482, touch-audit 58/0, `tsc` unchanged at the 29 Prisma-client errors.
+
+## 27 · Order filters that actually filter: product, size, payment, zone, dates — plus a floating button (2026-12-27)
+
+Owner's question, from the Orders screen: "order filter aro better use er jonno ki ki kora jay?
+Like product onujay order filter and size onujay order filter etc. Floating filter button."
+
+The honest answer had to start with the bug behind the question. The page said it out loud:
+
+> Showing 1–50 of 306 orders · page 1 of 7. Payment, date and zone filters apply to this page only.
+
+Only the **tab** was part of the query. Payment / date / zone / search ran in the browser on the
+50 rows already on screen, so "Paid + last 7 days" answered with an empty page while matching
+orders sat on page 3, and the tab badges (306, 4, 251…) ignored every filter. Asking for a
+product filter on top of that would have been a third layer of the same mistake — you cannot
+filter 306 orders by product in the browser when you only have 50 of them.
+
+### What is server-side now (`lib/order-filters.ts`, new)
+
+One pure module turns the URL into a Prisma `where`, so the heading count, the tab badges, the
+pager, the empty state and the CSV all describe the same query:
+
+- **Product** — `?product=<id>`, `items: { some: { productId } }`, i.e. any line of the order,
+  not just the first. The picker lists only products that appear in an order.
+- **Size** — `?size=M`. Matched on the stored label (`OrderItem.variant` is always
+  `size · color`, lib/checkout-items.ts): `variant = "M"` or `variant startsWith "M · "`
+  (plus the legacy `" / "` separator). Deliberately not a variantId join: `OrderItem` has no
+  relation to `ProductVariant` (the label is the historical record), so an order whose variant
+  row was deleted or renamed still filters correctly. The separator is part of the pattern, so
+  "L" can never match "XL".
+- **Payment, delivery zone, date range** — the three that used to be page-only. The date presets
+  are rolling Dhaka-day windows that **include today** ("last 7 days" = today + 6), plus a
+  **custom** `?range=custom&from=&to=` range through `dhakaMidnight()` (store calendar, not the
+  server's UTC clock).
+- **Search** — `?q=` now reaches all 306 orders: every term must match somewhere (code, name,
+  phone, CID, item title, variant), so "sadia 017" narrows instead of widening.
+- Garbage in the URL is "no filter", never a 500 — including `?product=99999999999999`, which
+  used to reach Prisma as an int4 overflow.
+
+### What the screen does with it
+
+- **Phone: a floating "Filters" button** (bottom-right, above the admin dock) with a count badge,
+  opening a bottom sheet — the panel no longer pushes the list down, and the thumb reaches it.
+  The sheet and the desktop panel render **one** field definition, so a filter cannot exist in
+  one and be missing in the other. Escape closes it, the page behind does not scroll.
+- **Draft + Apply**: changing five selects is one navigation, not five. Search is the exception —
+  it navigates on a 350 ms debounce, because a search box that needs a button feels broken.
+- **Chips**: every active filter is a removable chip (`Size M ×`, `Vintage Light Blue boxy fit ×`,
+  `1 → 5 Dec ×`) plus "Clear all", so the state is readable at a glance instead of hidden inside
+  a collapsed panel.
+- **Tab badges respect the filters** ("if I switched to Delivered, how many would I see"), and
+  tab/pager links carry the filters along.
+- **Export CSV follows the filters** (`Export filtered CSV`, filename `orders-filtered-….csv`).
+  The tab is deliberately *not* applied: an export that silently shrank to "Confirmed" is how an
+  accounting total goes missing.
+
+### Verification
+
+`tests/order-filters.test.cjs` (new, 9 tests): junk URLs, product/size clauses, Dhaka day
+boundaries for every preset, custom range inclusivity + backwards ranges, multi-term search,
+URL round-trip, size ordering. `tests/orders-layout.test.cjs` was rewritten for the new
+behaviour — the harness now renders with `filters/products/sizes` and asserts that a filter
+change produces exactly **one** navigation, that chips drop only themselves, and that the phone
+sheet exists with the same fields (26 tests). `tests/dhaka-time.test.cjs` follows the date maths
+to its new home. Unit **492/492**, touch-audit **63/0** (5 new rules), typecheck unchanged.
+
+### Natural next steps (not done, so they stay decisions)
+
+Sort (newest / biggest / oldest), saved views ("My Monday queue"), filter by courier status
+(not sent / in review / returned), by risk level, and "size M **and** product X" as one chip
+today, two matches tomorrow if a shop ever needs OR semantics.

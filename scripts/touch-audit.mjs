@@ -281,6 +281,23 @@ check("copying a CID stops the tap from also opening the order card",
 check("the copied value is the bare consignment id (no \"CID \" prefix)",
   /copyText\(cid\)/.test(ordersList));
 
+/* Order filters: the panel used to narrow only the 50 rows on screen. The server now owns
+   every filter, and the phone gets a floating button + sheet instead of a panel that pushes
+   the list down. */
+const ordersClient = stripComments(read("app/admin/(panel)/orders/client.tsx"));
+const ordersPage = stripComments(read("app/admin/(panel)/orders/page.tsx"));
+check("the order list filters on the SERVER (no page-only narrowing left)",
+  /orderFilterWhere/.test(ordersPage) && /parseOrderFilters/.test(ordersPage) &&
+  /const list = orders;/.test(ordersClient) && !/orders\.filter\(\(o\) =>/.test(ordersClient));
+check("phone gets a floating filter button that opens a sheet",
+  /className=\{"orders-fab"/.test(ordersClient) && /setSheetOpen\(true\)/.test(ordersClient) && /className="orders-sheet"/.test(ordersClient));
+check("filters are applied as one navigation (draft + Apply), search on a debounce",
+  /applyFilters\(draft\)/.test(ordersClient) && /setTimeout\(\(\) => go\(hrefFor\(tab, 1, \{ \.\.\.filters, q: next \}\)\), 350\)/.test(ordersClient));
+check("the sheet closes on Escape and restores page scrolling",
+  /event\.key === "Escape"/.test(ordersClient) && /document\.body\.style\.overflow = previous/.test(ordersClient));
+check("every tab link and pager link keeps the active filters",
+  /go\(hrefFor\(key, 1\)\)/.test(ordersClient) && /for \(const \[key, value\] of filtersToSearch\(nextFilters\)\)/.test(ordersClient));
+
 /* ------------------------------------------------------------------ summary */
 console.log(`\ntouch-audit: ${pass}/${fail}`);
 if (fail) {

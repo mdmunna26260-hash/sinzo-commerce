@@ -15,11 +15,14 @@ function screen(initialTab = 'ALL', options = {}) {
       useMemo: fn => fn(),
       useRef(value) { const i = cursor++; if (!(i in state)) state[i] = { current: value }; return state[i]; },
       useEffect: () => {},
+      // startTransition(fn) must run fn synchronously so a click is observable in `pushed`
+      useTransition: () => [false, (fn) => { fn(); }],
     },
     'next/link': { __esModule: true, default: 'Link' },
     'next/navigation': { useRouter: () => ({ push: url => pushed.push(url), refresh() {} }) },
     '@/lib/admin-workflow': require('./load-ts.cjs').loader()('lib/admin-workflow.ts'),
     '@/lib/dhaka-time': require('./load-ts.cjs').loader()('lib/dhaka-time.ts'),
+    '@/lib/order-filters': require('./load-ts.cjs').loader()('lib/order-filters.ts'),
     '@/lib/escape-html': require('./load-ts.cjs').loader()('lib/escape-html.ts'),
     '@/lib/order-whatsapp': require('./load-ts.cjs').loader()('lib/order-whatsapp.ts'),
     '@/components/dates': { FmtDate: 'FmtDate' },
@@ -46,6 +49,10 @@ function screen(initialTab = 'ALL', options = {}) {
       total: options.total ?? initial.length,
       pageSize: options.pageSize || 50,
       counts: options.counts || { ALL: initial.length, PENDING: 0, CONFIRMED: 0, READY: 0, ACTIVE: 0, ON_HOLD: 0, PREORDER: 0, DELIVERED: 0, CLOSED: 0 },
+      // filters/products/sizes are resolved by the server now (lib/order-filters.ts)
+      filters: options.filters || { q: "", product: null, size: "", payment: "", zone: "", range: "", from: "", to: "" },
+      products: options.products || [],
+      sizes: options.sizes || ["S", "M", "L", "XL"],
     });
     const out = [];
     function walk(node) {
@@ -72,13 +79,18 @@ test('orders render readable mobile cards alongside the desktop table and collap
   ui.find(n => n.props['aria-label'] === 'Call customer for ORD-1');
   assert.equal(ui.find(n => n.props['aria-label'] === 'View ORD-1 for Customer One').props.href, '/admin/orders/1?t=preview');
 });
-test('search matches customer and consignment while preserving the search input value', () => {
-  const ui = screen();
+test('the search box mirrors ?q= and never filters the rows in the browser', () => {
+  // ?q= is applied by the server (lib/order-filters.ts orderFilterWhere), so the value in the
+  // box comes from the URL and typing only updates the draft box — the rows that arrive are
+  // already the matches, and nothing on screen is hidden a second time.
+  const ui = screen('ALL', { filters: { q: 'track-222', product: null, size: '', payment: '', zone: '', range: '', from: '', to: '' } });
   const input = () => ui.find(n => n.props.type === 'search');
+  assert.equal(input().props.value, 'track-222');
   input().props.onChange({ target: { value: 'customer one' } });
-  assert.deepEqual(ui.cards(), ['Order ORD-1']);
-  input().props.onChange({ target: { value: 'TRACK-222' } });
-  assert.deepEqual(ui.cards(), ['Order ORD-2']);
+  assert.equal(input().props.value, 'customer one');
+  assert.deepEqual(ui.cards(), ['Order ORD-1', 'Order ORD-2']);
+  // the clear button empties the box (the debounce then navigates with q="")
+  assert.equal(ui.find(n => n.props['aria-label'] === 'Clear order search') !== undefined, true);
 });
 test('status tabs navigate to the server-filtered page instead of filtering in the browser', () => {
   const ui = screen('ALL', { counts: { ALL: 2, PENDING: 7 } });
@@ -111,17 +123,27 @@ test('the pager walks the whole order table and preserves the active tab', () =>
   assert.equal(screen('ALL', { page: 1, pages: 3 }).nodes().filter(n => n.type === 'button' && n.props.children === '← Previous')[0].props.disabled, true);
   assert.equal(screen('ALL', { page: 3, pages: 3 }).nodes().filter(n => n.type === 'button' && n.props.children === 'Next →')[0].props.disabled, true);
 });
-test('extra filters expand and payment/date filters combine without expanding the header by default', () => {
-  const ui = screen();
+test('product, size, payment, zone and date edit a draft and apply as ONE navigation', () => {
+  const ui = screen('ALL', { products: [{ id: 7, title: 'Vintage Light Blue boxy fit' }], sizes: ['S', 'M', 'XL'] });
   ui.find(n => n.props['aria-controls'] === 'orders-extra-filters').props.onClick();
   assert.equal(ui.find(n => n.props.id === 'orders-extra-filters').props.hidden, false);
-  const selects = ui.nodes().filter(n => n.type === 'select');
-  selects[0].props.onChange({ target: { value: 'PAID' } });
-  assert.deepEqual(ui.cards(), ['Order ORD-2']);
-  ui.nodes().filter(n => n.type === 'select')[1].props.onChange({ target: { value: 'yesterday' } });
-  assert.deepEqual(ui.cards(), []);
-  ui.find(n => n.type === 'button' && n.props.children === 'Reset filters').props.onClick();
-  assert.equal(ui.cards().length, 2);
+  const field = (label) => ui.find(n => n.props['aria-label'] === label);
+  field('Filter by product').props.onChange({ target: { value: '7' } });
+  field('Filter by size').props.onChange({ target: { value: 'XL' } });
+  field('Filter by payment status').props.onChange({ target: { value: 'PAID' } });
+  field('Filter by delivery zone').props.onChange({ target: { value: 'OUTSIDE_DHAKA' } });
+  field('Filter by date range').props.onChange({ target: { value: 'week' } });
+  // nothing has hit the database yet — the rows on screen are still the server's last answer
+  assert.deepEqual(ui.pushed, []);
+  assert.deepEqual(ui.cards(), ['Order ORD-1', 'Order ORD-2']);
+  ui.find(n => n.type === 'button' && n.props.children === 'Apply filters').props.onClick();
+  assert.deepEqual(ui.pushed, ['/admin/orders?tab=ALL&product=7&size=XL&payment=PAID&zone=OUTSIDE_DHAKA&range=week&t=preview']);
+  // "Clear all" drops the search and every filter in one go
+  ui.find(n => n.type === 'button' && n.props.children === 'Clear all').props.onClick();
+  assert.deepEqual(ui.pushed[1], '/admin/orders?tab=ALL&t=preview');
+  // a custom range reveals the two date inputs instead of hiding the choice behind a preset
+  field('Filter by date range').props.onChange({ target: { value: 'custom' } });
+  field('Orders from date'); field('Orders to date');
 });
 test('card selection exposes bulk actions and select-all shares state with the table', () => {
   const ui = screen();
@@ -239,18 +261,22 @@ test('pending primary action confirms through the real status endpoint, then exp
   assert.deepEqual(calls, [['/api/admin/orders/1', 'PUT', { status: 'CONFIRMED' }]]);
   assert.equal(ui.find(n => n.props.className === 'abtn order-send').props.disabled, false);
 });
-test('delivery zone combines with product search and clear/reset controls', () => {
-  const ui = screen();
-  ui.find(n => n.props['aria-label'] === 'Filter by delivery zone').props.onChange({ target: { value: 'OUTSIDE_DHAKA' } });
-  assert.deepEqual(ui.cards(), ['Order ORD-2']);
-  ui.find(n => n.type === 'input' && n.props.type === 'search').props.onChange({ target: { value: '  Black / XL  ' } });
-  assert.deepEqual(ui.cards(), []);
-  ui.find(n => n.props.children === 'Reset all filters').props.onClick();
-  assert.equal(ui.cards().length, 2);
-  ui.find(n => n.type === 'input' && n.props.type === 'search').props.onChange({ target: { value: 'Very long product' } });
-  assert.deepEqual(ui.cards(), ['Order ORD-1']);
-  ui.find(n => n.props['aria-label'] === 'Clear order search').props.onClick();
-  assert.equal(ui.cards().length, 2);
+test('active filters show as removable chips, each dropping only itself', () => {
+  const ui = screen('ALL', {
+    filters: { q: 'sadia', product: 7, size: 'XL', payment: 'PAID', zone: 'OUTSIDE_DHAKA', range: 'custom', from: '2026-12-01', to: '2026-12-05' },
+    products: [{ id: 7, title: 'Vintage Light Blue boxy fit' }],
+  });
+  const chips = () => ui.nodes().filter(n => n.props.className === 'orders-chip' && typeof n.props['aria-label'] === 'string' && n.props['aria-label'].startsWith('Remove filter'));
+  assert.equal(chips().length, 6);
+  assert.ok(chips().some(n => n.props['aria-label'] === 'Remove filter Size XL'));
+  assert.ok(chips().some(n => n.props['aria-label'] === 'Remove filter Vintage Light Blue boxy fit'));
+  // removing the size keeps the product, the zone and the custom dates
+  chips().find(n => n.props['aria-label'] === 'Remove filter Size XL').props.onClick();
+  assert.deepEqual(ui.pushed, ['/admin/orders?tab=ALL&q=sadia&product=7&payment=PAID&zone=OUTSIDE_DHAKA&range=custom&from=2026-12-01&to=2026-12-05&t=preview']);
+  // (props are static in this harness, so the chips themselves still describe the URL we came
+  // from — what matters is that the navigation carried every filter except the removed one)
+  assert.ok(!ui.pushed[0].includes('size='));
+  assert.ok(ui.pushed[0].includes('from=2026-12-01'));
 });
 test('booked open orders link to real parcel details and closed orders stay disabled', () => {
   const ui = screen('ALL', { initialStatus: 'SHIPPED' });
@@ -271,6 +297,24 @@ test('READY and PREORDER are server-filtered tabs, not browser-side filters', ()
   assert.deepEqual(ui.cards(), ['Order ORD-1', 'Order ORD-2']);
   assert.equal(screen('PREORDER').cards().length, 2);
 });
+test('phone gets a floating filter button that opens a sheet using the same fields', () => {
+  const ui = screen();
+  assert.equal(ui.nodes().some(n => n.props.role === 'dialog'), false);
+  const fab = ui.find(n => typeof n.props.className === 'string' && n.props.className.startsWith('orders-fab'));
+  fab.props.onClick();
+  const sheet = ui.find(n => n.props.role === 'dialog');
+  assert.equal(sheet.props['aria-modal'], 'true');
+  assert.deepEqual(sheet.props.className, 'orders-sheet');
+  // the same definition, so mobile cannot lose a filter the desktop panel has
+  ui.find(n => n.props['aria-label'] === 'Filter by product');
+  ui.find(n => n.props['aria-label'] === 'Filter by size');
+  ui.find(n => n.type === 'button' && n.props.children === 'Show results').props.onClick();
+  assert.deepEqual(ui.pushed, ['/admin/orders?tab=ALL&t=preview']);
+  // and the floating button carries the active-filter count, so it is visible without opening
+  const filtered = screen('ALL', { filters: { q: '', product: 7, size: '', payment: '', zone: '', range: '', from: '', to: '' } });
+  assert.equal(filtered.find(n => n.props.className === 'orders-fab-count').props.children, 1);
+});
+
 test('dashboard queue context leaves its server-filtered subset when switching tabs', () => {
   const ui = screen('READY', { initialStatus: 'CONFIRMED', initialQueue: 'ready to send' });
   ui.find(n => n.type === 'button' && n.props.className?.startsWith('orders-status-tab') && n.props['aria-pressed'] === false).props.onClick();

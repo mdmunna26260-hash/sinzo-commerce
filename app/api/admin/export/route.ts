@@ -1,5 +1,7 @@
 import { requirePerm } from "@/lib/admin-guard";
 import { db } from "@/lib/db";
+import { orderFilterWhere, parseOrderFilters } from "@/lib/order-filters";
+import type { Prisma } from "@prisma/client";
 export const dynamic = "force-dynamic";
 
 /* CSV writer.
@@ -30,18 +32,22 @@ function csv(rows: any[][]): string {
   return rows.map((r) => r.map(safeCell).join(",")).join("\n");
 }
 export async function GET(req: Request) {
-  const type = new URL(req.url).searchParams.get("type") || "orders";
+  const url = new URL(req.url);
+  const type = url.searchParams.get("type") || "orders";
   const PERM: Record<string, string> = { products: "products", payments: "orders", waitlist: "products", loyalty: "customers", logs: "settings" };
   const g = await requirePerm(PERM[type] || "orders", req);
   if ("res" in g) return g.res;
   let rows: any[][] = [];
   if (type === "orders") {
+    /* Same filters as the list page (lib/order-filters.ts), so the CSV is the screen. The tab
+       is not applied — see the note on the client's Export button. */
+    const where = orderFilterWhere(parseOrderFilters(url.searchParams)) as Prisma.OrderWhereInput;
     // skip poison rows instead of failing the whole export
     let orders: any[] = [];
     try {
-      orders = await db.order.findMany({ include: { items: true }, orderBy: { id: "desc" } });
+      orders = await db.order.findMany({ where, include: { items: true }, orderBy: { id: "desc" } });
     } catch {
-      const ids = await db.order.findMany({ select: { id: true }, orderBy: { id: "desc" } });
+      const ids = await db.order.findMany({ where, select: { id: true }, orderBy: { id: "desc" } });
       for (const { id } of ids) {
         try { orders.push(await db.order.findUnique({ where: { id }, include: { items: true } })); } catch {}
       }
@@ -76,5 +82,7 @@ export async function GET(req: Request) {
     rows = [["Name", "Phone", "Points", "Referral code", "Referred by", "Rewarded"]];
     for (const c of cs) rows.push([c.name, c.phone, c.points, c.referralCode, c.referredBy, c.referralRewardedAt?.toISOString() || ""]);
   } else { return new Response("Unknown type", { status: 400 }); }
-  return new Response("\ufeff" + csv(rows), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${type}-${Date.now()}.csv"` } });
+  /* The filename carries the fact that this is a slice, not the whole table. */
+  const filtered = type === "orders" && Object.keys(orderFilterWhere(parseOrderFilters(url.searchParams))).length > 0;
+  return new Response("\ufeff" + csv(rows), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${type}${filtered ? "-filtered" : ""}-${Date.now()}.csv"` } });
 }

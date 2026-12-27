@@ -5,9 +5,9 @@ import { escapeHtml } from "@/lib/escape-html";
 import { orderWhatsAppMessage } from "@/lib/order-whatsapp";
 import { telLink, waLink } from "@/lib/phone";
 import { FmtDate } from "@/components/dates";
-import { dhakaDateKey, shiftDateKey } from "@/lib/dhaka-time";
+import { EMPTY_ORDER_FILTERS, filtersToSearch, orderFilterCount, type OrderFilters } from "@/lib/order-filters";
 import { afetch, withToken, copyText } from "@/lib/afetch";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -33,18 +33,49 @@ type Props = {
   total: number;
   counts: Record<string, number>;
   pageSize: number;
+  /** ?product ?size ?payment ?zone ?range ?from ?to ?q — resolved by the server (lib/order-filters.ts) */
+  filters: OrderFilters;
+  products: { id: number; title: string }[];
+  sizes: string[];
 };
 
-export default function OrdersClient({ initial, initialTab = "ALL", initialQueue = "", page, pages, total, counts, pageSize }: Props) {
+const RANGE_LABELS: Record<string, string> = {
+  today: "Today", yesterday: "Yesterday", week: "Last 7 days", month: "Last 30 days", custom: "Custom dates",
+};
+
+/* One chip per active filter, each knowing its own "remove me" state. */
+function filterChips(filters: OrderFilters, products: { id: number; title: string }[]) {
+  const chips: { key: string; label: string; next: OrderFilters }[] = [];
+  if (filters.q) chips.push({ key: "q", label: `“${filters.q}”`, next: { ...filters, q: "" } });
+  if (filters.product) {
+    const title = products.find((product) => product.id === filters.product)?.title;
+    chips.push({ key: "product", label: title || `Product #${filters.product}`, next: { ...filters, product: null } });
+  }
+  if (filters.size) chips.push({ key: "size", label: `Size ${filters.size}`, next: { ...filters, size: "" } });
+  if (filters.payment) chips.push({ key: "payment", label: filters.payment === "PAID" ? "Paid" : "Unpaid", next: { ...filters, payment: "" } });
+  if (filters.zone) chips.push({ key: "zone", label: filters.zone === "INSIDE_DHAKA" ? "Inside Dhaka" : "Outside Dhaka", next: { ...filters, zone: "" } });
+  if (filters.range) {
+    const custom = filters.range === "custom" && (filters.from || filters.to);
+    const label = custom ? [filters.from || "…", filters.to || "…"].join(" → ") : RANGE_LABELS[filters.range] || filters.range;
+    chips.push({ key: "range", label, next: { ...filters, range: "", from: "", to: "" } });
+  }
+  return chips;
+}
+
+export default function OrdersClient({ initial, initialTab = "ALL", initialQueue = "", page, pages, total, counts, pageSize, filters, products, sizes }: Props) {
   const router = useRouter();
   const { chooseAccount, picker } = useCourierAccountPicker();
-  const [q, setQ] = useState("");
+  /* Every filter is owned by the URL now (the server applies it to the whole table), so the
+     inputs below are a DRAFT that becomes a navigation on Apply. `q` is the exception: typing
+     navigates on a debounce, because a search box that needs a button feels broken. */
+  const [q, setQ] = useState(filters.q);
   /* The tab is owned by the URL (the server filters on it), so this mirrors the prop rather
      than being editable — there is no local-only tab state left to drift out of sync. */
   const tab = TABS.some(([key]) => key === initialTab) ? initialTab : "ALL";
-  const [payment, setPayment] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
-  const [zone, setZone] = useState("");
+  const [draft, setDraft] = useState<OrderFilters>(filters);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const sheetRef = useRef<HTMLElement | null>(null);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -90,40 +121,58 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
   const [actionNotice, setActionNotice] = useState<{ text: string; error: boolean } | null>(null);
   useEffect(() => { setRowOverrides({}); }, [initial]);
   const orders = useMemo(() => initial.map((order) => ({ ...order, ...rowOverrides[order.id] })), [initial, rowOverrides]);
-  const filterCount = Number(!!payment) + Number(!!dateFilter) + Number(!!zone);
-  const resetFilters = () => { setPayment(""); setDateFilter(""); setZone(""); };
+  /* Every row the server sent is a row that matches — no client-side narrowing is left, so the
+     count in the heading, the tab badges and the pager all describe the same query. */
+  const list = orders;
+  const filterCount = orderFilterCount(filters);
+  const chips = filterChips(filters, products);
+  const filtersKey = filtersToSearch(filters).toString();
 
-  /* Tab filtering happens in the query (lib/admin-workflow.ts orderTabWhere), so this only
-     narrows the CURRENT PAGE by the secondary filters. That is deliberate: search, payment,
-     date and zone stay instant, and the summary line says how many rows on this page match. */
-  const list = useMemo(() => orders.filter((o) => {
-    if (payment && o.paymentStatus !== payment) return false;
-    if (zone && o.area !== zone) return false;
-    if (q.trim() && ![o.code, o.name, o.phone, o.courierConsignmentId || "", ...o.items.map((item) => item.title + " " + (item.variant || ""))].join(" ").toLowerCase().includes(q.trim().toLowerCase())) return false;
-    if (dateFilter) {
-      const d = new Date(o.createdAt);
-      const now = new Date();
-      if (dateFilter === "today") {
-        if (dhakaDateKey(d) !== dhakaDateKey(now)) return false;
-      } else if (dateFilter === "yesterday") {
-        if (dhakaDateKey(d) !== shiftDateKey(dhakaDateKey(now), -1)) return false;
-      } else if (dateFilter === "week") {
-        if ((now.getTime() - d.getTime()) > 7 * 86400000) return false;
-      } else if (dateFilter === "month") {
-        if ((now.getTime() - d.getTime()) > 30 * 86400000) return false;
-      }
-    }
-    return true;
-  }), [orders, q, payment, dateFilter, zone]);
-
-  const hrefFor = (nextTab: string, nextPage = 1) => {
+  const hrefFor = (nextTab: string, nextPage = 1, nextFilters: OrderFilters = filters) => {
     const params = new URLSearchParams();
     params.set("tab", nextTab);
     // keep a linked-queue view linked; never introduce ?queue= into the plain list
     if (initialQueue && TAB_QUEUE[nextTab]) params.set("queue", TAB_QUEUE[nextTab]);
     if (nextPage > 1) params.set("page", String(nextPage));
+    for (const [key, value] of filtersToSearch(nextFilters)) params.set(key, value);
     return withToken("/admin/orders?" + params.toString());
   };
+  const go = (url: string) => startTransition(() => router.push(url));
+  const applyFilters = (next: OrderFilters) => {
+    setDraft(next); setSheetOpen(false); setFiltersOpen(false);
+    setQ(next.q); // keep the search box in step when Apply also clears it
+    go(hrefFor(tab, 1, next));
+  };
+  const clearFilters = () => applyFilters({ ...EMPTY_ORDER_FILTERS });
+
+  /* The URL is the source of truth: when it changes (Apply, a chip, back/forward) the draft
+     follows it. The search box is left alone while the admin is still typing in it, otherwise
+     a slow navigation could overwrite the next word. */
+  useEffect(() => {
+    setDraft(filters);
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    const typing = active instanceof HTMLInputElement && active.type === "search";
+    if (!typing) setQ(filters.q);
+  }, [filtersKey]);
+  /* Selecting rows and then filtering them out would let a bulk action hit rows nobody can see. */
+  useEffect(() => { setSel(new Set()); }, [filtersKey]);
+  /* Typing searches the whole table after a short pause (the server owns `?q=`). */
+  useEffect(() => {
+    const next = q.trim();
+    if (next === filters.q) return;
+    const id = setTimeout(() => go(hrefFor(tab, 1, { ...filters, q: next })), 350);
+    return () => clearTimeout(id);
+  }, [q, filtersKey]);
+  /* Mobile filter sheet: Escape closes it and the page behind must not scroll. */
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setSheetOpen(false); };
+    document.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    sheetRef.current?.focus(); // land inside the dialog, not behind it
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = previous; };
+  }, [sheetOpen]);
 
   const openOrder = (id: number) => router.push(withToken("/admin/orders/" + id));
 
@@ -209,7 +258,57 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
       setActionNotice({ text: `${order.code}: ${error instanceof Error ? error.message : "Network error. Please retry."}`, error: true });
     } finally { rowLock.current = false; setRowBusy(null); }
   };
-  const exportCsv = () => { window.location.href = withToken("/api/admin/export?type=orders"); };
+  /* Export follows the filters, so "product X, size M, last 7 days" can be handed to a supplier
+     as a file. The tab is deliberately NOT applied: it is a queue view, and an export that
+     silently shrank to "Confirmed" is how an accounting total goes missing. */
+  const exportCsv = () => {
+    const query = filtersToSearch(filters).toString();
+    window.location.href = withToken("/api/admin/export?type=orders" + (query ? "&" + query : ""));
+  };
+
+  /* The same fields are used by the desktop panel and the phone sheet — one definition, so a
+     filter can never exist in one and be missing in the other (which is how "size" would rot).
+     Every control edits the DRAFT; nothing hits the database until Apply. */
+  const filterFields = (
+    <>
+      <label>Product
+        <select aria-label="Filter by product" className="abtn" value={draft.product ?? ""} onChange={(e) => setDraft({ ...draft, product: e.target.value ? Number(e.target.value) : null })}>
+          <option value="">All products</option>
+          {products.map((product) => <option key={product.id} value={product.id}>{product.title}</option>)}
+          {draft.product && !products.some((product) => product.id === draft.product) && <option value={draft.product}>Product #{draft.product}</option>}
+        </select>
+      </label>
+      <label>Size
+        <select aria-label="Filter by size" className="abtn" value={draft.size} onChange={(e) => setDraft({ ...draft, size: e.target.value })}>
+          <option value="">All sizes</option>
+          {sizes.map((size) => <option key={size} value={size}>{size}</option>)}
+          {draft.size && !sizes.includes(draft.size) && <option value={draft.size}>{draft.size}</option>}
+        </select>
+      </label>
+      <label>Payment<select aria-label="Filter by payment status" className="abtn" value={draft.payment} onChange={(e) => setDraft({ ...draft, payment: e.target.value as OrderFilters["payment"] })}>
+        <option value="">All payments</option>
+        <option value="PENDING">Unpaid</option><option value="PAID">Paid</option>
+      </select></label>
+      <label>Delivery zone<select aria-label="Filter by delivery zone" className="abtn" value={draft.zone} onChange={(e) => setDraft({ ...draft, zone: e.target.value as OrderFilters["zone"] })}>
+        <option value="">All zones</option><option value="INSIDE_DHAKA">Inside Dhaka</option><option value="OUTSIDE_DHAKA">Outside Dhaka</option>
+      </select></label>
+      <label>Date range<select aria-label="Filter by date range" className="abtn" value={draft.range} onChange={(e) => {
+        const range = e.target.value as OrderFilters["range"];
+        setDraft({ ...draft, range, ...(range === "custom" ? {} : { from: "", to: "" }) });
+      }}>
+        <option value="">All dates</option>
+        <option value="today">Today</option>
+        <option value="yesterday">Yesterday</option>
+        <option value="week">Last 7 days</option>
+        <option value="month">Last 30 days</option>
+        <option value="custom">Custom dates…</option>
+      </select></label>
+      {draft.range === "custom" && <>
+        <label>From<input type="date" aria-label="Orders from date" className="abtn" value={draft.from} max={draft.to || undefined} onChange={(e) => setDraft({ ...draft, from: e.target.value })} /></label>
+        <label>To<input type="date" aria-label="Orders to date" className="abtn" value={draft.to} min={draft.from || undefined} onChange={(e) => setDraft({ ...draft, to: e.target.value })} /></label>
+      </>}
+    </>
+  );
 
   return (
     <section className="orders-page" aria-label="Orders management">
@@ -219,20 +318,32 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
         <div className="admin-actions">
           <button className="abtn orders-export" onClick={exportCsv}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>
-            Export CSV
+            {filterCount ? "Export filtered CSV" : "Export CSV"}
           </button>
         </div>
       </div>
       <p className="orders-queue-context">
         {total === 0
-          ? <>No orders in this tab yet.</>
+          ? <>{filterCount ? "No orders match these filters." : "No orders in this tab yet."}</>
           : <>Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total} orders
             {tab !== "ALL" && <> in this tab</>}
+            {filterCount > 0 && <> matching {filterCount === 1 ? "1 filter" : filterCount + " filters"}</>}
             {pages > 1 && <> · page {page} of {pages}</>}
             {initialQueue && <> · {initialQueue} queue</>}
-            . Payment, date and zone filters apply to this page only — narrow the tab, or use the sidebar search, to reach an older order.</>}
+            .</>}
+        {pending && <> <span className="orders-filter-pending" role="status">Updating…</span></>}
         {initialQueue && <> <Link href={withToken("/admin/orders")}>View all orders</Link></>}
       </p>
+      {chips.length > 0 && (
+        <div className="orders-chips" role="group" aria-label="Active filters">
+          {chips.map((chip) => (
+            <button key={chip.key} type="button" className="orders-chip" onClick={() => applyFilters(chip.next)} aria-label={"Remove filter " + chip.label} title={"Remove " + chip.label}>
+              <span>{chip.label}</span><i aria-hidden="true">×</i>
+            </button>
+          ))}
+          <button type="button" className="orders-chip is-clear" onClick={clearFilters}>Clear all</button>
+        </div>
+      )}
       {sel.size > 0 && <fieldset className="orders-bulk" disabled={busy || rowBusy !== null}>
             <legend>{sel.size} selected</legend>
             <select className="abtn" defaultValue="" onChange={(e) => e.target.value && bulk("status", e.target.value)}>
@@ -298,29 +409,43 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
             const active = tab === key;
             return <button key={key} className={"orders-status-tab" + (active ? " is-active" : "")} aria-pressed={active} onClick={() => {
               if (key === tab) return;
-              // every tab is a real page now, so always navigate (and go back to page 1)
-              router.push(hrefFor(key, 1));
+              // every tab is a real page now, so always navigate (and go back to page 1) —
+              // with the current filters, so the badges keep meaning something
+              go(hrefFor(key, 1));
             }}>{label} <span style={{ opacity: 0.65 }}>({n})</span></button>;
           })}
         </div>
         <div id="orders-extra-filters" className="orders-extra-filters" hidden={!filtersOpen}>
-        <label>Payment<select aria-label="Filter by payment status" className="abtn" value={payment} onChange={(e) => setPayment(e.target.value)}>
-          <option value="">All payments</option>
-          <option value="PENDING">Unpaid</option><option value="PAID">Paid</option>
-        </select></label>
-        <label>Date range<select aria-label="Filter by date range" className="abtn" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)}>
-          <option value="">All dates</option>
-          <option value="today">Today</option>
-          <option value="yesterday">Yesterday</option>
-          <option value="week">Last 7 days</option>
-          <option value="month">Last 30 days</option>
-        </select></label>
-        <label>Delivery zone<select aria-label="Filter by delivery zone" className="abtn" value={zone} onChange={(e) => setZone(e.target.value)}>
-          <option value="">All zones</option><option value="INSIDE_DHAKA">Inside Dhaka</option><option value="OUTSIDE_DHAKA">Outside Dhaka</option>
-        </select></label>
-        {filterCount > 0 && <button className="abtn" onClick={resetFilters}>Reset filters</button>}
+          {filterFields}
+          <div className="orders-filter-actions">
+            <button type="button" className="abtn" onClick={clearFilters} disabled={!filterCount}>Clear all</button>
+            <button type="button" className="abtn primary" onClick={() => applyFilters(draft)} disabled={pending}>Apply filters</button>
+          </div>
         </div>
       </div>
+      {/* Phone: a floating button instead of a panel that pushes the list down — the sheet is
+          reachable with the thumb and keeps the tab bar visible behind it. */}
+      <button type="button" className={"orders-fab" + (filterCount ? " has-filters" : "")} onClick={() => setSheetOpen(true)} aria-haspopup="dialog" aria-label={"Filter orders" + (filterCount ? ` (${filterCount} active)` : "")}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" /></svg>
+        <span>Filters</span>
+        {filterCount > 0 && <b className="orders-fab-count">{filterCount}</b>}
+      </button>
+      {sheetOpen && (
+        <>
+          <div className="orders-sheet-scrim" onClick={() => setSheetOpen(false)} aria-hidden="true" />
+          <section className="orders-sheet" role="dialog" aria-modal="true" aria-label="Filter orders" ref={sheetRef} tabIndex={-1}>
+            <header>
+              <h2>Filters</h2>
+              <button type="button" className="abtn sm" onClick={() => setSheetOpen(false)} aria-label="Close filters">Close</button>
+            </header>
+            <div className="orders-sheet-body">{filterFields}</div>
+            <div className="orders-sheet-actions">
+              <button type="button" className="abtn" onClick={() => setDraft({ ...EMPTY_ORDER_FILTERS })} disabled={!orderFilterCount(draft)}>Reset</button>
+              <button type="button" className="abtn primary" onClick={() => applyFilters(draft)} disabled={pending}>{pending ? "Updating…" : "Show results"}</button>
+            </div>
+          </section>
+        </>
+      )}
       {actionNotice && <div className={"orders-action-notice" + (actionNotice.error ? " is-error" : "")} role={actionNotice.error ? "alert" : "status"}>
         <span>{actionNotice.text}</span><button type="button" aria-label="Dismiss order notification" onClick={() => setActionNotice(null)}>x</button>
       </div>}
@@ -329,7 +454,7 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
         <span role="status">{list.length} {list.length === 1 ? "order" : "orders"}{sel.size > 0 ? ` / ${sel.size} selected` : ""}</span>
       </div>
       <div className="orders-mobile-list" aria-label="Order cards">
-        {list.length === 0 && <div className="orders-empty"><b>No orders found</b><p>{total === 0 ? "There are no orders in this tab yet." : "None of the orders on this page match the current filters."}</p><button className="abtn" onClick={() => { resetFilters(); setQ(""); router.push(withToken("/admin/orders")); }}>Reset all filters</button></div>}
+        {list.length === 0 && <div className="orders-empty"><b>No orders found</b><p>{filterCount ? "Nothing in this tab matches these filters. Widen or clear them — the tab badges above already reflect them." : "There are no orders in this tab yet."}</p><button className="abtn" onClick={filterCount ? clearFilters : () => go(withToken("/admin/orders"))}>{filterCount ? "Clear all filters" : "Back to all orders"}</button></div>}
         {list.map((o) => (
           <article className={"order-mobile-card" + (sel.has(o.id) ? " is-selected" : "")} key={o.id} aria-label={"Order " + o.code}>
             <div className="order-mobile-head">
