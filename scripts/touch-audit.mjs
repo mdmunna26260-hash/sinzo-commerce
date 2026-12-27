@@ -270,6 +270,17 @@ check("the quick-add button is a SIBLING of the card link (a nested button eats 
   /<\/(?:Card)?Link>\s*\n\s*<QuickAdd/.test(parts)); // CardLink = the card <Link> + view-transition morph
 check("an arrow press never starts a drag", /closest\?\.\("\.cg-arrow"\)/.test(gallery));
 
+/* Admin, on a phone: the consignment id is the field you retype into the courier's portal,
+   and a 9-digit value inside a badge cannot be selected without zooming. */
+const ordersList = stripComments(read("app/admin/(panel)/orders/client.tsx"));
+check("the CID badge is a copy button, not a static span",
+  /<button\s+type="button"\s+className="order-mobile-consignment"/.test(ordersList));
+check("copying a CID stops the tap from also opening the order card",
+  /copyCid\(e, String\(o\.courierConsignmentId\)\)/.test(ordersList) &&
+  /e\.preventDefault\(\); e\.stopPropagation\(\);/.test(functionBody(ordersList, "const copyCid =")));
+check("the copied value is the bare consignment id (no \"CID \" prefix)",
+  /copyText\(cid\)/.test(ordersList));
+
 /* ------------------------------------------------------------------ summary */
 console.log(`\ntouch-audit: ${pass}/${fail}`);
 if (fail) {

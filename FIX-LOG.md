@@ -1286,3 +1286,26 @@ plus a smoke on the VPS. And the backup screen has only been type-checked agains
 database: click **Create** once on a live deployment (expect a file in `/app/backups` and a row
 in the list) before trusting it with a restore, and keep `deploy/backup` (pg_dump) as the
 independent copy.
+
+## 26 · Admin orders: CID tap-to-copy (2026-12-27)
+
+Owner (mobile screenshot, ORD-1335): "Cid copy button deo." The consignment id was a static
+badge — `CID 339106205` — and that is exactly the value you retype into the Steadfast portal to
+find a parcel. On a phone a 9-digit string inside a pill cannot be selected without zooming in
+and dragging handles, so the one thing an admin does with that number was the hardest thing on
+the screen.
+
+- `app/admin/(panel)/orders/client.tsx` — the badge is a `<button type="button">` with a small
+  copy glyph; tapping it copies the **bare id** (`339106205`, not `CID 339106205`) and shows the
+  same toast the phone-number copy already used. `preventDefault` + `stopPropagation`, so the
+  tap never also opens the order card underneath it. `aria-label`/`title` name the courier and
+  the value for screen readers.
+- Order detail page — the same chip next to "Steadfast · in review" (`🚚 Steadfast 339106205`)
+  is now tap-to-copy too, reusing that page's existing "… copied." status line.
+- `app/admin/admin.css` — the badge keeps its exact look (soft accent pill) but gets
+  `cursor: pointer`, a pressed state, and `:focus-visible` ring; no min-height bump, so the head
+  row does not reflow on the 360px screenshot width.
+- `scripts/touch-audit.mjs` — three new rules (55 → **58**): the badge must be a copy button, the
+  tap must not open the card, and the copied string must be the bare id.
+
+Verified: unit 482/482, touch-audit 58/0, `tsc` unchanged at the 29 Prisma-client errors.

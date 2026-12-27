@@ -413,6 +413,13 @@ body:has(.admin-body) .to-top { bottom: calc(104px + env(safe-area-inset-bottom)
 .orders-page :is(button, a, select):focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 3px; }
 .orders-action-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; margin: 10px 0 0; border-radius: 10px; background: var(--ad-green-soft); color: var(--ad-green); font-size: 12px; }
 .orders-action-notice.is-error { color: var(--ad-red); background: var(--ad-red-soft); }
+/* Consignment id on the order page — same tap-to-copy affordance as the list badge. */
+.cid-copy { display: inline-flex; align-items: center; gap: 4px; padding: 1px 5px; border: 1px solid var(--ad-line); border-radius: 5px; background: var(--ad-bg); color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cid-copy b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cid-copy svg { flex: none; opacity: .7; }
+.cid-copy:active { background: var(--ad-accent-soft); border-color: var(--ad-accent); }
+.cid-copy:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 1px; }
+
 .orders-action-notice button { min-width: 32px; min-height: 32px; background: transparent; border: 0; color: inherit; cursor: pointer; }
 @media (max-width: 760px) {
   .orders-page .orders-desktop-list { display: none; }
@@ -422,7 +429,11 @@ body:has(.admin-body) .to-top { bottom: calc(104px + env(safe-area-inset-bottom)
   .order-mobile-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--ad-line-soft); }
   .order-mobile-head input { margin: 0 2px 0 0; }
   .order-mobile-code { font-size: 12px; font-weight: 750; color: var(--ad-text); text-decoration: none; min-width: 0; overflow-wrap: anywhere; }
-  .order-mobile-consignment { font-size: 10px; font-weight: 600; color: var(--ad-accent); padding: 3px 6px; border-radius: 6px; background: var(--ad-accent-soft); max-width: 40%; overflow-wrap: anywhere; line-height: 1.4; }
+  /* A button, not a badge: tapping it copies the CID (no long-press text selection on a phone). */
+  .order-mobile-consignment { display: inline-flex; align-items: center; gap: 4px; font-family: inherit; font-size: 10px; font-weight: 600; color: var(--ad-accent); padding: 3px 6px; border: 0; border-radius: 6px; background: var(--ad-accent-soft); max-width: 40%; overflow-wrap: anywhere; line-height: 1.4; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .order-mobile-consignment svg { flex: none; opacity: .75; }
+  .order-mobile-consignment:active { background: var(--ad-accent); color: #fff; }
+  .order-mobile-consignment:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 2px; }
   .order-mobile-head .pill { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 9px; padding: 3px 7px; letter-spacing: .025em; border: 1px solid currentColor; }
   .order-mobile-head .pill i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; flex: none; }
   .order-mobile-content { display: block; padding: 6px 0; color: var(--ad-text); text-decoration: none; }

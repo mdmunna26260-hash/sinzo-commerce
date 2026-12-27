@@ -127,12 +127,21 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
 
   const openOrder = (id: number) => router.push(withToken("/admin/orders/" + id));
 
+  /* One transient toast for every "copy" in this list. */
+  const showToast = (text: string) => {
+    const t = document.createElement("div");
+    t.className = "toast"; t.textContent = text;
+    document.body.appendChild(t); setTimeout(() => t.remove(), 1800);
+  };
   const copyPhone = async (e: React.MouseEvent, phone: string) => {
     e.preventDefault(); e.stopPropagation();
-    const ok = await copyText(phone);
-    const t = document.createElement("div");
-    t.className = "toast"; t.textContent = ok ? "📋 " + phone + " copied" : "Copy failed";
-    document.body.appendChild(t); setTimeout(() => t.remove(), 1800);
+    showToast((await copyText(phone)) ? "📋 " + phone + " copied" : "Copy failed");
+  };
+  /* Consignment ID is what you paste into the Steadfast portal to find the parcel, and on a
+     phone there is no way to select 8–10 digits of a badge without zooming. Tap to copy. */
+  const copyCid = async (e: React.MouseEvent, cid: string) => {
+    e.preventDefault(); e.stopPropagation();
+    showToast((await copyText(cid)) ? "📋 CID " + cid + " copied" : "Copy failed");
   };
 
   const toggle = (id: number) => {
@@ -326,7 +335,18 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
             <div className="order-mobile-head">
               <input type="checkbox" aria-label={"Select " + o.code} checked={sel.has(o.id)} onChange={() => toggle(o.id)} />
               <Link href={withToken("/admin/orders/" + o.id)} className="order-mobile-code">{o.code}</Link>
-              {o.courierConsignmentId && <span className="order-mobile-consignment" title={(o.courierName || "Courier") + " consignment ID"}>CID {o.courierConsignmentId}</span>}
+              {o.courierConsignmentId && (
+                <button
+                  type="button"
+                  className="order-mobile-consignment"
+                  onClick={(e) => copyCid(e, String(o.courierConsignmentId))}
+                  title={"Copy " + (o.courierName || "courier") + " consignment ID " + o.courierConsignmentId}
+                  aria-label={"Copy consignment ID " + o.courierConsignmentId}
+                >
+                  CID {o.courierConsignmentId}
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                </button>
+              )}
               <span className={"pill " + o.status}><i aria-hidden="true" />{o.status.replace(/_/g, " ")}</span>
             </div>
             <Link href={withToken("/admin/orders/" + o.id)} className="order-mobile-content" aria-label={"View " + o.code + " for " + o.name}>
