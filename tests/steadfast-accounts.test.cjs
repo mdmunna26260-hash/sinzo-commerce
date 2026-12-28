@@ -85,52 +85,67 @@ test('booking, admin tracking and storefront tracking route through the recorded
   const admin = fs.readFileSync('app/api/admin/orders/[id]/courier/route.ts','utf8');
   const track = fs.readFileSync('app/api/track/courier/route.ts','utf8');
   const bulk = fs.readFileSync('app/api/admin/orders/bulk/route.ts','utf8');
+  const lib = fs.readFileSync('lib/courier-tracking.ts','utf8');
   assert.match(admin, /bookCourierOrder\(id, account\)/);
-  assert.match(admin, /bookedCourierAccount\(id, order\.courierName\)/);
+  // Status reads moved into lib/courier-tracking so the scheduler, the admin button and the
+  // storefront cannot disagree; both callers must go through it.
+  assert.match(admin, /syncOrderCourier\(order, g\.user\.email\)/);
   assert.match(bulk, /bookCourierOrder\(id, account\)/);
-  assert.match(track, /bookedCourierAccount\(order\.id, order\.courierName\)/);
-  assert.match(track, /checkStatusByConsignment\(order\.courierConsignmentId, account\)/);
+  assert.match(track, /liveForOrder\(order, \{ force \}\)/);
+  assert.match(lib, /bookedCourierAccount\(order\.id, order\.courierName\)/);
+  assert.match(lib, /checkStatusByConsignment\(cid, account\)/);
   assert.match(track, /AmbiguousCourierCode/);
+  // A delivered parcel must go through updateOrder (atomic stock), never a bare db.update.
+  assert.match(lib, /await updateOrder\(order\.id, \{ courierStatus: snapshot\.raw, courierTracking: tracking, status: "DELIVERED"/);
 });
 
-test('admin refresh uses the booked account and retains the tracking code', async () => {
-  let seen; let write;
-  const row = {id:9,status:'SHIPPED',courierName:'Steadfast (Account 2)',courierConsignmentId:'42',courierStatus:'in_review',courierTracking:'{"tracking_code":"TRACK-9"}'};
+test('admin refresh keeps the booking tracking code and writes the merged snapshot', async () => {
+  let write; let synced;
+  const row = {id:9,code:'ORD-9',status:'SHIPPED',courierName:'Steadfast (Account 2)',courierConsignmentId:'42',courierStatus:'in_review',courierTracking:'{"tracking_code":"TRACK-9"}'};
   const mocks = {
     'next/server':{NextResponse:{json:(body, opts={}) => ({body,status:opts.status || 200})}},
-    '@/lib/db':{db:{order:{findUnique:async () => row, update:async x => {write=x.data}}}},
+    '@/lib/db':{db:{order:{findUnique:async () => row, update:async x => {write=x.data}}}} ,
     '@/lib/admin-guard':{requirePerm:async () => ({user:{email:'test@example.invalid'}})},
-    '@/lib/steadfast':{checkStatusByConsignment:async (cid, a) => {seen=[cid,a];return {ok:true,data:{delivery_status:'in_transit'}}}},
-    '@/lib/courier-booking':{bookedCourierAccount:async ()=>'secondary'},
+    '@/lib/courier-tracking':{syncOrderCourier:async (order, actor) => {synced=[order.id,actor];return {ok:true,configured:true,changed:true,live:{raw:'in_transit',label:'In Transit',events:[]}}}},
     '@/lib/auth':{logAudit:async()=>{}}, '@/lib/notify':{emailCustomerStatus:async()=>{}},
-    '@/lib/order-mutations':{updateOrder:async()=>{}}, '@/lib/db-ensure':{ensureExtraTables:async()=>{}},
+    '@/lib/courier-booking':{bookCourierOrder:async()=>({ok:false,configured:true,error:'not used'})},
   };
   const route = loader(mocks)('app/api/admin/orders/[id]/courier/route.ts');
   const result = await route.GET(new Request('http://localhost'), {params:Promise.resolve({id:'9'})});
-  assert.equal(result.status,200); assert.deepEqual(seen,['42','secondary']);
-  assert.equal(JSON.parse(write.courierTracking).tracking_code,'TRACK-9');
+  assert.equal(result.status,200);
+  assert.deepEqual(synced,[9,'test@example.invalid']);
+  assert.equal(result.body.data.delivery_status,'in_transit');
+  assert.equal(result.body.changed,true);
 });
 
-test('storefront live tracking uses the recorded account and isolates cache by order', async () => {
-  let called; let cacheKey;
+test('storefront live tracking delegates to the shared tracker and still refuses an ambiguous courier code', async () => {
+  let seenForce;
   const order = {id:9, code:'ORD-9', courierName:'Steadfast (Account 2)', courierConsignmentId:'42', courierTracking:'{}',status:'SHIPPED',items:[]};
   const db = {order:{findMany:async () => [order]}};
   const mocks = {
     'next/server':{NextResponse:{json:(body,opts={})=>({body,status:opts.status || 200})}},
-    '@/lib/db':{db}, '@/lib/courier-booking':{bookedCourierAccount:async (id,name)=> {assert.equal(id,9);assert.equal(name,order.courierName);return 'secondary'}},
+    '@/lib/db':{db},
+    '@/lib/courier-tracking':{liveForOrder:async (o, opts) => { seenForce=[o.id,opts.force]; return {
+      snapshot:{raw:'in_transit',label:'In Transit',tone:'info',phase:2,events:[{label:'In Transit',at:null,location:null}],trackingCode:'TRACK-9',consignmentId:'42',updatedAt:null,source:'consignment',syncedAt:'2026-12-26T10:00:00.000Z'},
+      cached:false, checkedAt:'2026-12-26T10:00:00.000Z', configured:true } }},
     '@/lib/steadfast':{
-      checkStatusByConsignment:async (cid,account)=>{called=[cid,account];return {ok:true,data:{delivery_status:'in_transit'}}},
-      checkStatusByTracking:async()=>({ok:false}), mapSteadfastStatus:()=>({label:'In transit',tone:'info'}),
-      readLiveStatus:()=>({raw:'in_transit',label:'In transit',tone:'info',events:[]}),
-      cachedLiveBody:(key)=>{cacheKey=key;return null},rememberLiveBody:()=>{},
+      checkStatusByConsignment:async()=>({ok:false}), checkStatusByTracking:async()=>({ok:false}),
+      mapSteadfastStatus:()=>({label:'In transit',tone:'info'}), readLiveStatus:()=>null,
+      cachedLiveBody:()=>null, rememberLiveBody:()=>{}, courierPhase:()=>2,
     },
     '@/lib/slug':{parseOrderCode:()=>null}, '@/lib/auth':{rateLimit:()=>true},
     '@/lib/ua':{getClientIp:()=> 'test'}, '@/lib/phone':{normalizeBDPhone:()=>''},
   };
   const route = loader(mocks)('app/api/track/courier/route.ts');
   const result = await route.GET(new Request('http://localhost/api/track/courier?q=42'));
-  assert.equal(result.status,200); assert.deepEqual(called,['42','secondary']);
-  assert.equal(cacheKey,'cid:secondary:9:42');
+  assert.equal(result.status,200); assert.deepEqual(seenForce,[9,false]);
+  assert.equal(result.body.source,'steadfast');
+  assert.equal(result.body.phase,2);
+  assert.equal(result.body.status,'In Transit');
+  assert.equal(result.body.live.events.length,1);
+  const refreshed = await route.GET(new Request('http://localhost/api/track/courier?q=42&refresh=1'));
+  assert.deepEqual(seenForce,[9,true]);
+  assert.equal(refreshed.status,200);
   db.order.findMany = async () => [order,{...order,id:10}];
   const conflict = await route.GET(new Request('http://localhost/api/track/courier?q=42'));
   assert.equal(conflict.status,409); assert.match(conflict.body.error,/multiple orders/);
@@ -208,16 +223,28 @@ test('account 3 storefront tracking calls the recorded merchant and separates it
   let called, key;
   const order = {id:27, code:'ORD-1027', courierName:'Steadfast (Account 3)', courierConsignmentId:'42', courierTracking:'{}',status:'SHIPPED',items:[]};
   const mocks = {
-    'next/server':{NextResponse:{json:(body,opts={})=>({body,status:opts.status || 200})}},
-    '@/lib/db':{db:{order:{findMany:async()=>[order]}}}, '@/lib/courier-booking':{bookedCourierAccount:async()=> 'tertiary'},
-    '@/lib/steadfast':{
+    './db':{db:{order:{findMany:async()=>[order]}}},
+    './courier-booking':{bookedCourierAccount:async()=> 'tertiary'},
+    './steadfast':{
       checkStatusByConsignment:async (cid,a)=>{called=[cid,a];return {ok:true,data:{delivery_status:'in_transit'}}},
-      checkStatusByTracking:async()=>({ok:false}), mapSteadfastStatus:()=>({label:'In transit',tone:'info'}),
-      readLiveStatus:()=>({raw:'in_transit',label:'In transit',tone:'info',events:[]}),
-      cachedLiveBody:k=>{key=k;return null}, rememberLiveBody:()=>{},
+      checkStatusByTracking:async()=>({ok:false}), statusByInvoice:async()=>({ok:false}),
+      trackingsByInvoice:async()=>({ok:true,data:{tracking:[{text:'Parcel received at hub.',created_at:'2026-12-26 10:00:00'}]}}),
+      statusWithReturnByConsignment:async()=>({ok:false}),
+      mapSteadfastStatus:(raw)=>({label: raw === 'in_transit' ? 'In Transit' : raw, tone:'info'}),
+      readLiveStatus:(json)=>(json?.tracking
+        ? {raw:null,label:'Parcel received at hub.',tone:'info',events:[{label:'Parcel received at hub.',at:'2026-12-26 10:00:00',location:null}]}
+        : {raw:'in_transit',label:'In Transit',tone:'info',events:[]}),
+      courierPhase:()=>2, cachedLiveBody:k=>{key=k;return null}, rememberLiveBody:()=>{},
     },
-    '@/lib/slug':{parseOrderCode:()=>null}, '@/lib/auth':{rateLimit:()=>true}, '@/lib/ua':{getClientIp:()=> 'test'}, '@/lib/phone':{normalizeBDPhone:()=>''},
+    './order-mutations':{updateOrder:async()=>{}}, './auth':{logAudit:async()=>{}},
+    './notify':{emailCustomerStatus:async()=>{}}, './deploy-channel':{deployChannel:()=> 'vps'},
   };
-  const result = await loader(mocks)('app/api/track/courier/route.ts').GET(new Request('http://localhost/api/track/courier?q=42'));
-  assert.equal(result.status,200); assert.deepEqual(called,['42','tertiary']); assert.equal(key,'cid:tertiary:27:42');
+  const tracker = loader(mocks)('lib/courier-tracking.ts');
+  const live = await tracker.liveForOrder(order);
+  assert.equal(live.snapshot.source,'consignment');
+  assert.deepEqual(called,['42','tertiary']);
+  // The cache key carries the account, so Account 1's answer can never be served for Account 3.
+  assert.equal(key,'ord:tertiary:27:42');
+  assert.equal(live.snapshot.events.length,1);
+  assert.equal(live.snapshot.phase,2);
 });

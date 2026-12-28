@@ -595,6 +595,12 @@ export default function OrderDetailClient({ initial, nav }: { initial: Order; na
                       : <>🚚 not sent</>}
                   </span>
                 </div>
+                <ParcelTrail tracking={o.courierTracking} status={o.courierStatus} />
+                <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 6 }}>
+                  {o.courierConsignmentId
+                    ? "“Refresh courier status” also pulls the latest trail from Steadfast and can mark the order Delivered (stock minus) or Returned (stock back)."
+                    : "Booked by hand on the Steadfast dashboard? Save the consignment ID here, or let the sync find it by invoice (= order code)."}
+                </div>
               </div>
             </div>
           </div>
@@ -768,5 +774,46 @@ function PaymentsCard({ orderId, total, paymentStatus, canMutate, onBusyChange, 
         </form>
       </div>
     </div>
+  );
+}
+
+/* The parcel trail Steadfast publishes for this invoice (the order code), as stored on the
+   order by the courier sync. Same list the customer sees on /track, so support can answer
+   "where is it" without leaving the panel. Oldest step first — it reads like a journey. */
+function ParcelTrail({ tracking, status }: { tracking?: string | null; status?: string | null }) {
+  let snap: any = null;
+  try {
+    const parsed = JSON.parse(tracking || "{}");
+    if (parsed?.szLive && Array.isArray(parsed.szLive.events)) snap = parsed.szLive;
+  } catch { /* unparseable legacy payload — show the status word only */ }
+  if (!status && !snap) return null;
+  const events: any[] = (snap?.events || []).slice(-10);
+  return (
+    <details className="order-detail-secondary" style={{ marginTop: 8 }}>
+      <summary>
+        Parcel trail — {snap?.label || status || "unknown"}
+        {events.length ? ` · ${events.length} step${events.length === 1 ? "" : "s"}` : " · no steps yet"}
+      </summary>
+      {snap?.syncedAt ? (
+        <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 6 }}>
+          Last synced {new Date(snap.syncedAt).toLocaleString("en-GB")}
+        </div>
+      ) : null}
+      {events.length ? (
+        <ol style={{ margin: "8px 0 0 18px", fontSize: 12.5, lineHeight: 1.65 }}>
+          {events.map((ev: any, i: number) => (
+            <li key={i}>
+              <b>{ev.label}</b>
+              {ev.at ? <span style={{ color: "var(--muted)" }}> · {String(ev.at)}</span> : null}
+              {ev.location ? <span style={{ color: "var(--muted)" }}> · {ev.location}</span> : null}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 6 }}>
+          Steadfast has not published any movement for this parcel yet. “Refresh courier status” pulls the latest.
+        </div>
+      )}
+    </details>
   );
 }

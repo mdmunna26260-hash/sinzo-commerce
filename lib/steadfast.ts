@@ -53,36 +53,57 @@ export async function createConsignment(order: any, account: CourierAccount = "p
   } catch (e: any) { return { ok: false, configured: true, error: String(e?.message || e) }; }
 }
 
-export async function checkStatusByTracking(trackingCode: string, account: CourierAccount = "primary"): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string; throttled?: boolean }> {
+/* One GET helper for every read-only courier endpoint. The three status lookups, the
+   invoice lookups and the tracking trail all answer the same way, so the shared plumbing
+   (credentials per account, outbound budget, timeout, JSON parse) lives once. */
+type StatusReply = { ok: boolean; configured: boolean; data?: any; error?: string; throttled?: boolean };
+
+async function courierGet(path: string, account: CourierAccount): Promise<StatusReply> {
   const cfg = await steadfastCfg(account);
   if (!cfg.configured) return { ok: false, configured: false, error: "Not Configured" };
   const release = acquireOutbound("steadfast-status");
   if (!release) return { ok: false, configured: true, throttled: true, error: "Courier status temporarily rate limited" };
   try {
-    const res = await fetch(`${cfg.apiUrl}/status_by_trackingcode/${encodeURIComponent(trackingCode)}`, {
+    const res = await fetch(`${cfg.apiUrl}${path}`, {
       headers: authHeaders(cfg), signal: AbortSignal.timeout(20000), cache: "no-store",
     });
     const json: any = await res.json().catch(() => ({}));
-    if (!res.ok || json.status >= 400) return { ok: false, configured: true, error: json.message || `HTTP ${res.status}` };
-    return { ok: true, configured: true, data: json }; // { status:200, delivery_status }
+    if (!res.ok || json.status >= 400) return { ok: false, configured: true, data: json, error: json.message || `HTTP ${res.status}` };
+    return { ok: true, configured: true, data: json }; // { status:200, delivery_status } | { status:200, tracking:[…] }
   } catch (e: any) { return { ok: false, configured: true, error: String(e?.message || e) }; }
   finally { release(); }
 }
 
-export async function checkStatusByConsignment(consignmentId: string, account: CourierAccount = "primary"): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string; throttled?: boolean }> {
-  const cfg = await steadfastCfg(account);
-  if (!cfg.configured) return { ok: false, configured: false, error: "Not Configured" };
-  const release = acquireOutbound("steadfast-status");
-  if (!release) return { ok: false, configured: true, throttled: true, error: "Courier status temporarily rate limited" };
-  try {
-    const res = await fetch(`${cfg.apiUrl}/status_by_cid/${encodeURIComponent(consignmentId)}`, {
-      headers: authHeaders(cfg), signal: AbortSignal.timeout(20000), cache: "no-store",
-    });
-    const json: any = await res.json().catch(() => ({}));
-    if (!res.ok || json.status >= 400) return { ok: false, configured: true, error: json.message || `HTTP ${res.status}` };
-    return { ok: true, configured: true, data: json };
-  } catch (e: any) { return { ok: false, configured: true, error: String(e?.message || e) }; }
-  finally { release(); }
+export async function checkStatusByTracking(trackingCode: string, account: CourierAccount = "primary"): Promise<StatusReply> {
+  return courierGet(`/status_by_trackingcode/${encodeURIComponent(trackingCode)}`, account);
+}
+
+export async function checkStatusByConsignment(consignmentId: string, account: CourierAccount = "primary"): Promise<StatusReply> {
+  return courierGet(`/status_by_cid/${encodeURIComponent(consignmentId)}`, account);
+}
+
+/* Status by our own invoice number — which is the order code we send when booking.
+   This is what makes a parcel booked by hand in the Steadfast dashboard (no consignment
+   id on our side) trackable at all, and it is the documented lookup for that case. */
+export async function statusByInvoice(invoice: string, account: CourierAccount = "primary"): Promise<StatusReply> {
+  return courierGet(`/status_by_invoice/${encodeURIComponent(invoice)}`, account);
+}
+
+/* The only endpoint that returns a trail instead of a single word. Documented shape:
+     { status: 200, tracking: [{ consignment_id, tracking_type, text, created_at }, …] }
+   Older/newer builds might drop the wrapper and answer with the bare array, so
+   readLiveStatus() accepts either. "No trail yet" is a normal answer for a parcel that
+   was just booked, and must not be reported as a courier failure. */
+export async function trackingsByInvoice(invoice: string, account: CourierAccount = "primary"): Promise<StatusReply> {
+  return courierGet(`/trackings_by_invoice/${encodeURIComponent(invoice)}`, account);
+}
+
+/* Same as the consignment status, but a parcel on its way BACK says how far back it has
+   come: cancelled_return_processing → …_rider_assigned → …_received. The last one is the
+   only signal that the goods are physically with the merchant again, so it is what lets
+   the shop restore stock instead of guessing. */
+export async function statusWithReturnByConsignment(consignmentId: string, account: CourierAccount = "primary"): Promise<StatusReply> {
+  return courierGet(`/status_with_return_status_by_cid/${encodeURIComponent(consignmentId)}`, account);
 }
 
 export async function checkBalance(account: CourierAccount = "primary"): Promise<{ ok: boolean; configured: boolean; data?: any; error?: string }> {
@@ -105,21 +126,58 @@ export async function testConnection(account: CourierAccount = "primary"): Promi
   return { ok: false, configured: true, detail: r.error || "API unreachable", data: r.data };
 }
 
-/* Friendly status mapping for customer-facing tracking (Steadfast raw → label). */
+/* Friendly status mapping for customer-facing tracking (Steadfast raw → label).
+   The full documented vocabulary is covered, including the four *_approval_pending states
+   (the rider has marked an outcome, Steadfast has not confirmed it yet — so they must not
+   read as a finished delivery) and the return journey, which used to fall through to the
+   generic "Cancelled_return_processing" word-salad. */
 export function mapSteadfastStatus(raw?: string | null): { label: string; tone: "ok" | "warn" | "bad" | "info" } {
-  const s = (raw || "").toLowerCase();
+  const s = (raw || "").toLowerCase().trim();
+  if (!s) return { label: "Unknown", tone: "info" };
+  // return journey: "cancelled_return_received" and friends
+  if (/_return_(processing|rider_assigned|received)$/.test(s)) {
+    const stage = s.split("_return_")[1];
+    if (stage === "received") return { label: "Returned — parcel back at the shop", tone: "bad" };
+    if (stage === "rider_assigned") return { label: "Return rider assigned", tone: "warn" };
+    return { label: "Coming back to the shop", tone: "warn" };
+  }
   if (s === "delivered") return { label: "Delivered", tone: "ok" };
   if (s === "partial_delivered") return { label: "Partially Delivered", tone: "warn" };
+  if (s === "delivered_approval_pending") return { label: "Delivered — awaiting courier confirmation", tone: "warn" };
+  if (s === "partial_delivered_approval_pending") return { label: "Partially delivered — awaiting confirmation", tone: "warn" };
   if (s === "cancelled") return { label: "Cancelled", tone: "bad" };
+  if (s === "cancelled_approval_pending") return { label: "Cancelled — awaiting courier confirmation", tone: "warn" };
+  if (s === "unknown_approval_pending") return { label: "Outcome not confirmed yet", tone: "warn" };
+  if (s.endsWith("_approval_pending")) return { label: "Awaiting courier confirmation", tone: "warn" };
   if (s === "hold") return { label: "On Hold", tone: "warn" };
   if (s === "in_review") return { label: "Pending — Picked Up Soon", tone: "info" };
   if (s === "pending") return { label: "Pending", tone: "info" };
-  if (s.endsWith("approval_pending")) return { label: "Processing (Approval Pending)", tone: "info" };
-  if (s === "picked_up" || s === "in_transit") return { label: s === "picked_up" ? "Picked Up" : "In Transit", tone: "info" };
+  if (s === "picked_up") return { label: "Picked Up", tone: "info" };
+  if (s === "in_transit") return { label: "In Transit", tone: "info" };
+  if (s === "out_for_delivery" || s === "rider_assigned") return { label: "Out for Delivery", tone: "info" };
+  if (s === "exceptional") return { label: "Exception at courier — contact support", tone: "bad" };
   if (s === "unknown") return { label: "Status Unknown — Contact Support", tone: "warn" };
-  if (!raw) return { label: "Unknown", tone: "info" };
-  const words = raw.replace(/[_-]+/g, " ").trim();
+  const words = raw!.replace(/[_-]+/g, " ").trim();
   return { label: words.charAt(0).toUpperCase() + words.slice(1), tone: "info" };
+}
+
+/* Where the parcel is, as four steps a shopper can follow. Kept separate from the label
+   so the storefront rail and the admin pill never disagree about "how far along am I".
+   0 booked · 1 picked up · 2 in transit · 3 out for delivery · 4 delivered,
+   or "cancelled"/"returning" for the two branches that leave the happy path.
+   null = the courier said something we do not recognise; show the label only. */
+export type CourierPhase = number | "cancelled" | "returning" | null;
+export function courierPhase(raw?: string | null): CourierPhase {
+  const s = (raw || "").toLowerCase().trim();
+  if (!s) return null;
+  if (/_return_(processing|rider_assigned|received)$/.test(s)) return "returning";
+  if (s === "delivered" || s === "partial_delivered" || s === "delivered_approval_pending") return 4;
+  if (s === "cancelled" || s === "cancelled_approval_pending" || s === "exceptional") return "cancelled";
+  if (s === "out_for_delivery" || s === "rider_assigned" || s === "partial_delivered_approval_pending") return 3;
+  if (s === "in_transit") return 2;
+  if (s === "picked_up") return 1;
+  if (s === "in_review" || s === "pending" || s === "hold") return 0;
+  return null;
 }
 
 /* ============ FREE Steadfast fraud check (merchant web feature) ============
@@ -248,9 +306,10 @@ export type LiveStatus = {
   consignmentId: string | null;
   trackingCode: string | null;
   updatedAt: string | null;
+  phase: CourierPhase;
 };
 
-const HISTORY_KEYS = ["tracking_history", "history", "events", "status_history", "trackings", "timeline", "status_list"];
+const HISTORY_KEYS = ["tracking_history", "history", "events", "status_history", "trackings", "timeline", "status_list", "tracking", "logs", "items"];
 const isObj = (v: any) => !!v && typeof v === "object" && !Array.isArray(v);
 
 function firstString(objs: any[], keys: string[]): string | null {
@@ -277,6 +336,8 @@ export function parseCourierDate(s?: string | null): Date | null {
 }
 
 export function readLiveStatus(json: any): LiveStatus | null {
+  // /trackings_by_invoice answers with the bare array in some builds; treat it as the trail.
+  if (Array.isArray(json)) json = { tracking: json };
   if (!isObj(json)) return null;
   const objs = [json, isObj(json.data) ? json.data : null, isObj(json.result) ? json.result : null, isObj(json.consignment) ? json.consignment : null].filter(Boolean) as any[];
   // `status` on these payloads is usually the HTTP code (200), so it is deliberately not a status key.
@@ -293,7 +354,9 @@ export function readLiveStatus(json: any): LiveStatus | null {
     .filter((e: any) => isObj(e) || typeof e === "string")
     .map((e: any) => {
       const one = typeof e === "string" ? { status: e } : e;
-      const v = firstString([one], ["status", "state", "delivery_status", "title", "message", "description", "note"]) || "";
+      // `text` is what /trackings_by_invoice calls the human sentence ("Parcel received at
+      // Dhanmondi hub."), so it is read after the enum-ish keys but before giving up.
+      const v = firstString([one], ["status", "state", "delivery_status", "title", "message", "description", "note", "text"]) || "";
       return {
         label: mapSteadfastStatus(v).label,
         at: firstString([one], ["date", "time", "created_at", "updated_at", "status_date", "event_time", "at"]),
@@ -319,6 +382,7 @@ export function readLiveStatus(json: any): LiveStatus | null {
     consignmentId: firstString(objs, ["consignment_id", "consignmentId", "cid"]),
     trackingCode: firstString(objs, ["tracking_code", "trackingCode", "tracking_number", "waybill"]),
     updatedAt: firstString(objs, ["updated_at", "status_updated_at", "last_update", "last_updated"]) || last?.at || null,
+    phase: courierPhase(raw),
   };
 }
 

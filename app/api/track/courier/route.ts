@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { checkStatusByTracking, checkStatusByConsignment, mapSteadfastStatus, readLiveStatus, cachedLiveBody, rememberLiveBody } from "@/lib/steadfast";
-import { bookedCourierAccount } from "@/lib/courier-booking";
+import { checkStatusByTracking, checkStatusByConsignment, mapSteadfastStatus, readLiveStatus, cachedLiveBody, rememberLiveBody, courierPhase } from "@/lib/steadfast";
+import { liveForOrder } from "@/lib/courier-tracking";
 import { parseOrderCode } from "@/lib/slug";
 import { rateLimit } from "@/lib/auth";
 import { getClientIp } from "@/lib/ua";
@@ -95,16 +95,30 @@ export async function GET(req: Request) {
       const rows = await db.order.findMany({ where: { phone: code }, select: FULL, orderBy: { id: "desc" }, take: 6 });
       if (rows.length) {
         const o = rows[0];
-        const live = o.courierStatus ? mapSteadfastStatus(o.courierStatus) : null;
+        /* The newest order on that number gets the same courier card the order-code path gets:
+           most shoppers look themselves up by mobile, and "where is my parcel" has one answer
+           whether they typed a code or a number. */
+        const courier = o.courierConsignmentId || o.courierStatus ? await liveForOrder(o, { force }) : null;
+        const snap = courier?.snapshot || null;
+        const fresh = !!snap && snap.source !== "stored";
+        const m = mapSteadfastStatus(snap?.raw || o.courierStatus);
         return NextResponse.json({
           code: o.code, createdAt: o.createdAt, area: o.area,
           items: o.items, orderStatus: o.status,
           subtotal: o.subtotal, discount: o.discount, deliveryFee: o.deliveryFee, total: o.total,
           paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus,
           courierName: o.courierName || null, consignmentId: o.courierConsignmentId || null,
-          source: "order", matchedBy: "phone",
-          status: ORDER_LABEL[o.status] || o.status, tone: orderTone(o.status),
-          ...(live ? { courierStatusLabel: live.label } : {}),
+          source: fresh ? "steadfast" : snap ? "stored" : "order", matchedBy: "phone",
+          status: fresh ? snap!.label : ORDER_LABEL[o.status] || o.status,
+          tone: fresh ? snap!.tone : orderTone(o.status),
+          phase: snap ? snap.phase : courierPhase(o.courierStatus),
+          live: snap ? {
+            raw: snap.raw, label: snap.label, tone: snap.tone, phase: snap.phase,
+            events: snap.events, updatedAt: snap.updatedAt,
+            trackingCode: snap.trackingCode, consignmentId: snap.consignmentId, syncedAt: snap.syncedAt,
+          } : null,
+          checkedAt: courier?.checkedAt,
+          ...(o.courierStatus && !fresh ? { courierStatusLabel: m.label } : {}),
           notice: rows.length > 1
             ? `Showing your newest order (${o.code}). ${rows.length - 1} older order(s) on this number are listed below — tap one to open it.`
             : "Found by your mobile number.",
@@ -150,38 +164,50 @@ export async function GET(req: Request) {
       courierName: order.courierName || null, consignmentId: order.courierConsignmentId || null,
     };
 
-    // on courier → live status (with the event trail, so "In Transit" says where and when)
-    if (order.courierConsignmentId) {
-      const account = await bookedCourierAccount(order.id, order.courierName);
-      const key = `cid:${account}:${order.id}:${order.courierConsignmentId}`;
-      const cached = cachedLiveBody(key, force);
-      if (cached) return NextResponse.json({ ...base, ...cached.body, cached: true, checkedAt: new Date(cached.at).toISOString() });
-
-      let r = await checkStatusByConsignment(order.courierConsignmentId, account);
-      let tc = ""; try { tc = JSON.parse(order.courierTracking || "{}").tracking_code || ""; } catch {}
-      let live = readLiveStatus(r.data);
-      if ((!r.ok || (!live?.raw && !live?.events.length)) && tc) {
-        r = await checkStatusByTracking(tc, account);
-        live = readLiveStatus(r.data);
+    // on courier → live status + the courier's own event trail
+    if (order.courierConsignmentId || order.courierStatus) {
+      /* liveForOrder() asks the courier, keeps the 60-second cache per order, and falls back
+         to the snapshot stored on the order. The trail comes from /trackings_by_invoice —
+         the single-word status endpoints have no history, which is why this page used to
+         show a label and an empty timeline for most parcels. */
+      const live = await liveForOrder(order, { force });
+      const snap = live.snapshot;
+      if (snap && snap.source !== "stored") {
+        return NextResponse.json({
+          ...base,
+          source: "steadfast", status: snap.label, tone: snap.tone,
+          courierStatusRaw: snap.raw, phase: snap.phase,
+          live: {
+            raw: snap.raw, label: snap.label, tone: snap.tone, phase: snap.phase,
+            events: snap.events, updatedAt: snap.updatedAt,
+            trackingCode: snap.trackingCode, consignmentId: snap.consignmentId,
+          },
+          courierName: order.courierName || "Steadfast",
+          trackingCode: snap.trackingCode || null,
+          matchedBy: snap.source,
+          cached: live.cached,
+          syncedAt: snap.syncedAt,
+          checkedAt: live.checkedAt,
+          notice: snap.events.length ? undefined : "The courier has a status for this parcel but has not published any movement yet.",
+        });
       }
-
-      if (r.ok && (live?.raw || live?.events.length)) {
-        const m = mapSteadfastStatus(live.raw);
-        const body = {
-          source: "steadfast", status: live.label, tone: live.tone,
-          courierStatusRaw: live.raw, live,
-          courierName: live.courier || order.courierName || "Steadfast",
-          // never echo the courier's id blindly if we already know ours — one number, one label
-          trackingCode: live.trackingCode || (tc || null),
-        };
-        rememberLiveBody(key, body);
-        return NextResponse.json({ ...base, ...body, checkedAt: new Date().toISOString() });
-      }
-      // API issue → fall back to last stored status honestly (no fake live claim)
-      const m = mapSteadfastStatus(order.courierStatus);
+      // API issue → fall back to the last status we actually received (no fake live claim)
+      const m = mapSteadfastStatus(snap?.raw || order.courierStatus);
       return NextResponse.json({
-        ...base, source: "stored", status: m.label, tone: m.tone, live: null,
-        notice: "Live courier status is unavailable right now — showing the last recorded status.",
+        ...base,
+        source: "stored",
+        status: snap?.label || m.label,
+        tone: snap?.tone || m.tone,
+        phase: snap ? snap.phase : courierPhase(order.courierStatus),
+        live: snap ? {
+          raw: snap.raw, label: snap.label, tone: snap.tone, phase: snap.phase,
+          events: snap.events, updatedAt: snap.updatedAt,
+          trackingCode: snap.trackingCode, consignmentId: snap.consignmentId,
+        } : null,
+        checkedAt: live.checkedAt,
+        notice: snap?.events?.length
+          ? "Live courier status is unavailable right now — showing the last update we received."
+          : "Live courier status is unavailable right now — showing the last recorded status.",
       });
     }
 

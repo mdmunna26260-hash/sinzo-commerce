@@ -33,7 +33,8 @@ test('search, event and courier consume the same budget; other clients and check
     '@/lib/search':{terms:()=>[],productSearchWhere:()=>null},
     '@/lib/settings':{getSettings:async()=>({}),envFallback:()=>({integrations:{}})},
     '@/lib/capi':{sendCapi:async()=>({ok:true,configured:false})}, '@/lib/tiktok':{sendTikTokEvent:async()=>({ok:true,configured:false})},
-    '@/lib/steadfast':{}, '@/lib/courier-booking':{}, '@/lib/slug':{}, '@/lib/phone':{normalizeBDPhone:()=>''},
+    '@/lib/steadfast':{}, '@/lib/courier-booking':{}, '@/lib/courier-tracking':{liveForOrder:async()=>({snapshot:null,cached:false,checkedAt:'',configured:true})},
+    '@/lib/slug':{}, '@/lib/phone':{normalizeBDPhone:()=>''},
   };
   const load=loader(mocks), search=load('app/api/search/route.ts'), event=load('app/api/track/event/route.ts'), courier=load('app/api/track/courier/route.ts');
   const query=()=>new Request('http://example.test/api/search');

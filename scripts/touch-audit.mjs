@@ -346,6 +346,27 @@ check("deptProgress never advertises a tier that pays less than the one already 
 check("admin gets one-tap 'any N items' rows instead of an empty qty box",
   /\+ any \{n\} items/.test(comboAdmin) && /Math\.round|Number\(\(t\)\.qty\)|Number\(t\.qty\) === n/.test(comboAdmin));
 
+/* Steadfast → website courier status. The page used to show a status WORD and an empty
+   timeline, because the single-word status endpoints have no history. The trail now comes
+   from the invoice lookup, and the rail is drawn from the server's phase — never by
+   guessing at the label, which would put a dot on the wrong step the moment Steadfast adds
+   a status. An offline answer must also never be sold as "Live". */
+const trackClient = stripComments(read("app/track/client.tsx"));
+const courierLib = stripComments(read("lib/courier-tracking.ts"));
+const orderDetail = stripComments(read("app/admin/(panel)/orders/[id]/client.tsx"));
+check("the tracking rail reads the courier phase from the server, not the label text",
+  /result\.phase \?\? result\.live\??\.phase/.test(trackClient) && /const PHASES = \["Booked", "Picked up", "In transit", "Delivered"\]/.test(trackClient));
+check("a stored answer is labelled 'last recorded', never 'live', and offers no refresh",
+  /result\.source === "stored"\s*\? "Last recorded status"/.test(trackClient) && /result\.source !== "stored" && \(\s*<button type="button" className="trk-refresh"/.test(trackClient));
+check("the trail and the status word come from two different courier endpoints, merged in one place",
+  /trackingsByInvoice\(order\.code, account\)/.test(courierLib) && /checkStatusByConsignment\(cid, account\)/.test(courierLib));
+check("a delivered parcel reaches DELIVERED through updateOrder, so stock is deducted once",
+  /status: "DELIVERED", paymentStatus: "PAID" \}, actor\)/.test(courierLib));
+check("the admin sync button confirms first and reports counts, not a silent reload",
+  /if \(!confirm\("Pull the latest Steadfast status/.test(ordersList) && /Checked \$\{j\.checked/.test(ordersList));
+check("the order page shows the courier trail stored on the order, oldest step first",
+  /szLive\.events/.test(orderDetail) && /Parcel trail — \{snap\?\.label \|\| status/.test(orderDetail));
+
 /* ------------------------------------------------------------------ summary */
 console.log(`\ntouch-audit: ${pass}/${fail}`);
 if (fail) {

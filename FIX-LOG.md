@@ -1556,3 +1556,105 @@ pre-existing and come from the sandbox never running `prisma generate`).
 Real delivery still cannot be proven from here — SMTP is not reachable from the build sandbox. On the
 live server: save SMTP, click **Send test email**, and if it fails open **Admin → Logs → MAIL**. A
 `stage: "verify"` error with `535-5.7.8` means the Gmail app password is wrong, not the port.
+
+## 31 · Order tracking now shows what Steadfast actually says — status *and* the trail (2026-12-26)
+
+"SteadFast theke parcel er status niye seta website a dekhate hobe" — the page already had a live
+card, but for most parcels it showed one word and an empty timeline, because the shop only ever
+called the endpoints that answer with one word.
+
+### The trail was never fetched
+
+`/status_by_cid`, `/status_by_invoice` and `/status_by_trackingcode` each return
+`{ delivery_status: "in_transit" }` and nothing else. The milestones live at
+`GET /trackings_by_invoice/{invoice}` — and our invoice *is* the order code we send at booking.
+So the tracking page asked a question the courier does not answer there, then printed the honest
+result: "In Transit", no steps.
+
+`lib/steadfast.ts` now has `trackingsByInvoice()`, `statusByInvoice()` and
+`statusWithReturnByConsignment()`, all sharing one `courierGet()` helper. `readLiveStatus()`
+learned the `{ tracking: [{ text, created_at }] }` shape (and the bare array some builds return),
+so a step reads "Parcel received at Dhanmondi hub." instead of nothing.
+
+Two side effects worth naming:
+
+- A parcel **booked by hand** in the Steadfast dashboard now tracks too. It has no consignment ID
+  here, but the invoice lookup works by order code, so the site can still show its status.
+- A **returning** parcel reports how far back it has come. `…_return_received` is the only signal
+  that the goods are physically in the shop again, so that is the one that restores stock.
+
+### One place decides what a status means
+
+`lib/courier-tracking.ts` (new) is now the only module that reads a courier status or writes one
+onto an order:
+
+- `liveForOrder()` — status word, then trail by invoice, 60-second cache per order, and the stored
+  snapshot as fallback. It never guesses a courier account: a booking record that disagrees with
+  the order label shows the last stored status instead of a stranger's parcel.
+- `syncOrderCourier()` — `delivered` / `partial_delivered` goes through `updateOrder(...,
+  status: "DELIVERED", paymentStatus: "PAID")`, i.e. the atomic stock path, never a bare
+  `db.update`. `…_return_received` → `RETURNED`, which puts the stock back. Everything else is
+  stored. Customer email fires once, on the real transition (`shipped` on pick-up/transit,
+  `rider` on out-for-delivery) — it used to say "rider assigned" the moment the parcel was picked
+  up, which was simply untrue.
+- `syncOpenCourierOrders()` — the batch: 10 parcels, rotating through open parcels with a cursor
+  in `Setting[security.courier-sync.cursor]`, own deployment channel only, and one broken parcel
+  is counted instead of aborting the run.
+
+The snapshot is stored inside the existing `Order.courierTracking` JSON under `szLive`, next to
+the booking payload — **no schema change**, because a tracking page must never be the reason a
+production deploy fails to boot.
+
+### Statuses that used to read wrong
+
+`mapSteadfastStatus()` covered `delivered`, `hold`, `in_review` and a generic
+`endsWith("approval_pending")` catch-all. Corrected and extended:
+
+| Courier says | Used to read | Now reads |
+| --- | --- | --- |
+| `delivered_approval_pending` | "Processing (Approval Pending)" | "Delivered — awaiting courier confirmation" |
+| `cancelled_approval_pending` | "Processing (Approval Pending)" | "Cancelled — awaiting courier confirmation" |
+| `unknown_approval_pending` | "Processing (Approval Pending)" | "Outcome not confirmed yet" |
+| `cancelled_return_received` | "Cancelled return received" | "Returned — parcel back at the shop" |
+| `cancelled_return_rider_assigned` | "Cancelled return rider assigned" | "Return rider assigned" |
+| `exceptional` | "Exceptional" | "Exception at courier — contact support" |
+| `out_for_delivery` | "Out for delivery" (fallback) | "Out for Delivery", rail step 3 |
+
+`courierPhase()` maps the same words onto the rail the storefront draws: **Booked → Picked up →
+In transit → Delivered**, or the cancelled / coming-back branches. A word we do not recognise
+draws no rail at all — a wrong dot is worse than no dot.
+
+### On the website
+
+The live card now shows the rail, "N steps from the courier", and the full timeline (oldest first,
+newest marked). A stored answer keeps the last real trail and says "Last recorded status" — it is
+never called live. The phone-number lookup (most shoppers look themselves up by mobile) gets the
+same card as the order-code lookup; before it showed only a label.
+
+Admin: the order page has a **Parcel trail** disclosure (the same list the customer sees) and the
+orders list has **🔄 Sync courier**, which confirms first and then reports what changed.
+
+### Scheduling
+
+- `GET /api/cron/courier-sync` — `Authorization: Bearer CRON_SECRET` only (shared with the
+  recovery worker, now in `lib/cron-auth.ts`); a browser session cannot reach it.
+- `POST /api/admin/courier-sync` — the admin button, orders permission, 6 runs/minute per user.
+- `npm run courier:worker` (10-minute poll) or `npm run courier:sync` from system cron.
+
+Without a scheduler the site still shows live status on every `/track` read, but the stored
+status, the emails, the courier report and the automatic DELIVERED/RETURNED stock movement only
+move when someone presses a button.
+
+### Verification
+
+Unit **527/527** (`tests/courier-tracking.test.cjs` is 11 new tests: every documented status, all
+trail shapes, no customer data in the output, status+trail merge, stored fallback, the
+DELIVERED/RETURNED writes going through `updateOrder`, one email per real transition, cursor
+rotation, cron-vs-admin auth), touch-audit **84/0** (6 new rules: phase from the server, stored is
+never "live", two endpoints merged in one place, delivered goes through `updateOrder`, the sync
+button confirms, the order page shows the trail), typecheck unchanged (~30 pre-existing
+`@prisma/client` errors).
+
+Real Steadfast delivery cannot be proven from the build sandbox — the courier is unreachable
+there. On the server: open an order with a consignment → **Refresh courier status** → the trail
+should appear, and a delivered parcel should flip to DELIVERED (stock minus) on its own.
