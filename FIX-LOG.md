@@ -1382,3 +1382,60 @@ to its new home. Unit **492/492**, touch-audit **63/0** (5 new rules), typecheck
 Sort (newest / biggest / oldest), saved views ("My Monday queue"), filter by courier status
 (not sent / in review / returned), by risk level, and "size M **and** product X" as one chip
 today, two matches tomorrow if a shop ever needs OR semantics.
+
+## 28 · 1-pack / 3-pack: the combo tier becomes something you can actually buy (2026-12-28)
+
+The shop has been able to *price* quantity combos for a while — `product.comboOffers` like
+`[{"qty":3,"total":2300}]`, enforced server-side by `lib/combo.ts` → `lib/checkout-items.ts`.
+What it could not do was *sell* one: the product page printed the tiers as read-only chips
+("3 ta ৳2300 · save ৳400") and left the customer to tap `+` three times and edit the colour
+selector twice, hoping the cart would notice. The screenshots the owner sent show the shape the
+shop wants: a **1-pack / 3-pack switch**, each item's colour picked inside the offer, added in
+one tap, with a per-unit price and a free-delivery nudge.
+
+### What is on the page now
+
+- A **switch** (`role="radiogroup"`) with one radio per usable tier: `1-pack ৳1,200`,
+  `3-pack ৳1,000 each · save ৳600`. A tier that is not cheaper than buying the same quantity one
+  by one is dropped by `packOptions()` — the same rule `comboQuote()` already applies, so the
+  page can never advertise a "deal" that costs more.
+- Pick a multi-pack and **one slot appears per unit**, pre-filled with the variant being viewed
+  and then the next in-stock variants, preferring a different colour where one exists. Every slot
+  is a normal `<select>` of `Colour · Size`, with sold-out variants disabled and labelled
+  "— sold out" (preorder products ignore stock, as everywhere else).
+- The summary line is **the price checkout will charge**, not the tier in isolation: packs price
+  as `min(Σ chosen variant prices, tier total)` (`packPayTotal`, mirroring
+  `buildCheckoutItems`), so filling the pack with cheaper variants cannot produce a cart that is
+  cheaper than the button said.
+- **Free-delivery nudge** from the shop's own `shipping.freeAt`: "Ei pack e free delivery ✓" only
+  when this pack actually crosses the threshold, otherwise "Ar ৳X lagbe free delivery er jonno".
+- **One tap** ("Add 3 to cart · ৳3,000") adds every slot; the cart merges identical variants, and
+  "Buy now" adds the whole pack before it navigates to checkout.
+- Validation is loud, never partial: an empty slot, a sold-out variant, more units than a variant
+  has in stock, or more than the product's own stock toasts the reason and adds **nothing**
+  (checkout applies exactly the same two stock caps, so this cannot fail one screen later).
+
+### Why the quantity stepper disappears on these products
+
+With a pack switch present, the `−/+` stepper is hidden: quantity is now owned by the switch, and
+two controls that both claim to set the quantity is how a customer ends up with 5 items while
+believing they chose 3. Products with no usable tier keep the old stepper, unchanged.
+
+### Verification
+
+`lib/packs.ts` is pure (no React, no DB), so `tests/packs.test.cjs` (new, 6 tests) asserts the
+pricing rule (`min` of variants and tier, never above base), pre-fill order (viewed variant →
+other colours → the rest; duplicates allowed), every refusal path, and both stock caps.
+Touch-audit grew 7 rules (radiogroup semantics, one-tap add of every slot, refusal instead of a
+partial add, button total = cart maths, sold-out options disabled, stepper steps aside, buy-now
+adds first). Unit **498/498**, touch-audit **70/0**, typecheck unchanged (30 pre-existing
+`@prisma/client` errors, none in the new files).
+
+Admin copy under Products → Combo offer now says what the tiers render as, so the next person
+who types `3, 2300` knows they are building a switch, not a badge.
+
+### Not done, on purpose
+
+An all-one-colour shortcut ("3 × Black"), a per-slot size guide, and a "mix any 3 across
+products" bundle (the cross-product `bundles` table already prices those) are still decisions,
+not code.

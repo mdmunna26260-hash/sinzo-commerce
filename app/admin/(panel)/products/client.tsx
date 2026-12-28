@@ -476,6 +476,11 @@ export default function ProductsClient({ initial, categories, initialCreate = fa
                     <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
                       Udahoron: price 900 hole — 2 ta = 1600 (save 200), 3 ta = 2300 (save 400). 1 ta te kono discount nei.
                     </div>
+                    <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
+                      Product page e ei tier gulo <b>1-pack / 3-pack switch</b> hoye dekhabe: customer protita item er color/size
+                      select kore ek tap e pura pack cart e dite parbe. Tier ta base price er cheye shosta na hole switch e dekhabe na
+                      (kharap tier = kono offer na, dame kono poriborton na).
+                    </div>
                   </div>
                 )}
               </div>

@@ -298,6 +298,26 @@ check("the sheet closes on Escape and restores page scrolling",
 check("every tab link and pager link keeps the active filters",
   /go\(hrefFor\(key, 1\)\)/.test(ordersClient) && /for \(const \[key, value\] of filtersToSearch\(nextFilters\)\)/.test(ordersClient));
 
+/* Multi-pack (1-pack / 3-pack): the tier was priced but not buyable — a shopper had to tap +
+   three times and edit the colour twice. One tap must now add all three, and the price on the
+   button must be the price the cart charges. */
+const packModule = stripComments(read("lib/packs.ts"));
+check("the pack switch is a radiogroup, one radio per tier (screen readers hear the choice)",
+  /role="radiogroup"/.test(pdpClient) && /role="radio"/.test(pdpClient) && /aria-checked=\{option\.qty === pack\.qty\}/.test(pdpClient));
+check("one tap adds every slot of the pack",
+  /for \(const entry of plan\.lines\) add\(lineFor\(entry\.variantId\), entry\.qty\)/.test(functionBody(pdpClient, "const addPack =")));
+check("an incomplete pack is refused out loud, never half-added",
+  /if \(!plan\.ok\) \{ toast\(plan\.reason/.test(functionBody(pdpClient, "const addPack =")));
+check("the button's total comes from the same maths as the cart (min of variant sum and tier)",
+  /packPayTotal\(slotIds, pack, product\.variants, product\.price\)/.test(pdpClient) &&
+  /packPayTotal/.test(packModule));
+check("a sold-out variant cannot be picked into a slot",
+  /disabled=\{!available\}/.test(pdpClient));
+check("the quantity stepper steps aside when a pack owns the quantity",
+  /\{packs\.length <= 1 && \(/.test(pdpClient));
+check("buy-now adds the whole pack before it navigates",
+  /if \(!addPack\(\)\) return;\s*setBuying\(true\);\s*router\.push\("\/checkout"\)/.test(pdpClient));
+
 /* ------------------------------------------------------------------ summary */
 console.log(`\ntouch-audit: ${pass}/${fail}`);
 if (fail) {
