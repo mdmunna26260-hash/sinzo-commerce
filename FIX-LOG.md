@@ -1344,8 +1344,11 @@ pager, the empty state and the CSV all describe the same query:
   server's UTC clock).
 - **Search** — `?q=` now reaches all 306 orders: every term must match somewhere (code, name,
   phone, CID, item title, variant), so "sadia 017" narrows instead of widening.
-- Garbage in the URL is "no filter", never a 500 — including `?product=99999999999999`, which
-  used to reach Prisma as an int4 overflow.
+- Garbage in the URL is "no filter", never a 500. `?product=` is new, so nothing in the wild has
+  ever sent a bad value — but the guard went in with it: `?product=99999999999999` is past the
+  int4 ceiling of the id column, and Postgres answers such a bind with "value out of range for
+  type integer" (Prisma P2033), which would have turned the list into a 500 for anyone who
+  edited the URL. Now it is ignored like any other junk.
 
 ### What the screen does with it
 

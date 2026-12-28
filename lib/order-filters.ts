@@ -43,9 +43,11 @@ const str = (value: unknown) => (typeof value === "string" ? value : Array.isArr
 export function parseOrderFilters(params: any): OrderFilters {
   const rawQ = str(params?.q).trim().slice(0, 60);
   const rawProduct = Number(str(params?.product));
-  /* The id column is int4. `?product=99999999999999` used to reach Prisma and came back as
-     P2033 ("value out of range") — a 500 from a hand-edited URL. Anything past int4 max is
-     dropped as "no filter". */
+  /* The id column is `Int` = int4 (max 2 147 483 647). This filter is new, so nothing in the
+     wild ever sent a bigger number — but the moment `?product=` exists, a hand-edited or
+     truncated URL can: Postgres rejects the bind ("value out of range for type integer", Prisma
+     P2033) and the page becomes a 500 instead of a list. Cheap guard, so it is here from day
+     one: anything past int4 max is simply "no filter". */
   const product = Number.isSafeInteger(rawProduct) && rawProduct > 0 && rawProduct <= 2147483647 ? rawProduct : null;
   const rawSize = str(params?.size).trim();
   const size = SIZE_KEY.test(rawSize) ? rawSize : "";
