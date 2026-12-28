@@ -1453,3 +1453,42 @@ who types `3, 2300` knows they are building a switch, not a badge.
 An all-one-colour shortcut ("3 × Black"), a per-slot size guide, and a "mix any 3 across
 products" bundle (the cross-product `bundles` table already prices those) are still decisions,
 not code.
+
+## 29 · "Any 2 items ৳200 off / any 3 items ৳400 off" — the rule existed, nobody could see it (2026-12-28)
+
+`combo.deptTiers` (`[{qty:2,discount:200},{qty:3,discount:400}]`) has been enforced for a while:
+`cartComboQuote` and `buildCheckoutItems` count the **units of combo-department products** in the
+cart and subtract the best reachable discount, so "any 2 products" and "any 3 products" already
+priced correctly at checkout. What did not exist was a single pixel telling the shopper. A rule
+that only appears as `−৳200` on the invoice is not an offer; it is a surprise.
+
+### What is on the page now
+
+- **Cart drawer**: a strip above the items — "Ar **1** ta item add korle **৳400** off (any 3
+  items)" with a progress bar, or "৳200 combo discount applied ✓" when the top tier is reached.
+  It is computed by `deptProgress()` — the same pure module checkout uses — so the drawer can
+  never promise a discount the order will not give.
+- **Cart page**: the same sentence above the totals, alongside the existing "Combo offer" row.
+- **Product page**: on a combo-department product, a "Mix & match — any 2 items ৳200 off · any 3
+  items ৳400 off" block under the pack switch, plus how many more items the cart needs. It is
+  shown **only** on eligible products, because the offer does not apply anywhere else.
+- **Admin → Combo Bundles**: the rule is now titled "Any N items → ৳ off (mix any products)",
+  explains that two of the *same* product count as two, that the best reachable tier wins (tiers
+  do not add up), and has `+ any 2 items` / `+ any 3 items` buttons instead of an empty qty box.
+
+### The one thing to configure carefully
+
+The any-N discount is applied **on top of** a product's own quantity combo (a 2-pack of ৳1,200
+tees at ৳2,200 plus "any 2 items ৳200 off" lands at ৳2,000). That is deliberate double-dipping
+and it is how the checkout has always worked — but if that is too generous, set the any-N
+discount with that in mind rather than expecting the two to cap each other.
+
+### Verification
+
+`lib/combo.ts` grew `deptProgress()` (pure: units, applied, next, need) and its edge cases live in
+`tests/combo.test.cjs`: 0→1→2→3→4→past-the-last-tier, a junk tier that pays less than a cheaper
+one is never advertised as "next", junk input never yields NaN, and a same-product pair counts
+toward the offer while a non-combo line does not. Unit **501/501**, touch-audit **78/0** (6 new
+rules: the drawer nudge comes from `deptProgress`, counts only `comboEligible` lines, names the
+next amount and count, the cart page reads the same public config, the product page gates on
+`comboEligible`, and admin keeps one-tap rows). Typecheck unchanged.

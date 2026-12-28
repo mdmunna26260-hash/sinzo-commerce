@@ -7,12 +7,12 @@ import EstimatedDelivery from "@/components/estimated-delivery";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCart, trackEvent, toast } from "@/components/store";
+import { getCfg, useCart, trackEvent, toast } from "@/components/store";
 import { imgSrc, imgSrcSet, PDP_WIDTHS, PDP_SIZES, PDP_SRC_WIDTH, THUMB_WIDTHS } from "@/components/parts";
 import { warmImage, warmWhenIdle } from "@/components/img-warm";
 import { trackRecentlyViewed } from "@/components/recently-viewed";
 import MobileGallery from "@/components/mobile-gallery";
-import { normalizeComboOffers } from "@/lib/combo";
+import { deptProgress, normalizeComboOffers } from "@/lib/combo";
 import { defaultPackSlots, isVariantAvailable, packOptions, packPayTotal, packPlan, variantLabel, type PackOption } from "@/lib/packs";
 import { notifyHeroMounted } from "@/components/view-transition";
 // LiveWatching import removed — live views OFF per user request
@@ -335,6 +335,15 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
     setQty(1);
     setSlots(option.qty > 1 ? defaultPackSlots(option.qty, product.variants, activeVariant?.id ?? null, preorder) : []);
   };
+  /* Cross-product offer ("any 2 items → ৳200 off"): the tiers live in Settings → Combo, apply to
+     every combo-department product, and are charged by buildCheckoutItems. Reading them here is
+     what turns a rule nobody sees into a reason to add one more item. */
+  const [deptTiers, setDeptTiers] = useState<{ qty: number; discount: number }[]>([]);
+  useEffect(() => {
+    const cfg = getCfg();
+    const tiers = cfg?.combo?.enabled === false ? [] : cfg?.combo?.deptTiers;
+    setDeptTiers(Array.isArray(tiers) ? tiers : []);
+  }, []);
   const setSlot = (index: number, variantId: number) =>
     setSlots((current) => {
       const next = Array.from({ length: pack.qty }, (_, i) => current[i] ?? null);
@@ -343,6 +352,8 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
     });
   // free-gift progress: cart er eligible subtotal + ei product er price vs lowest tier
   const { lines } = useCart();
+  const deptUnits = lines.reduce((sum: number, l: any) => sum + (l.comboEligible ? l.qty || 1 : 0), 0);
+  const dept = deptProgress(deptUnits, deptTiers);
   const [giftRule, setGiftRule] = useState<any>(null);
   useEffect(() => { fetch("/api/gift-rule").then((r) => r.json()).then(setGiftRule).catch(() => {}); }, []);
   const giftProgress = (() => {
@@ -612,6 +623,21 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
                   {comboTiers.length
                     ? comboTiers.map((t) => `${t.qty}-pack e ৳${t.save.toLocaleString("en-IN")} save`).join(" · ")
                     : comboHint.text}
+                </span>
+              )}
+            </div>
+          )}
+          {/* cross-product offer: "any 2 items → ৳200 off" applies across combo products, so it
+              is only advertised on a product that is actually in the programme */}
+          {product.comboEligible && deptTiers.length > 0 && (
+            <div className="dept-offer">
+              <span>
+                <b>Mix &amp; match</b> — {deptTiers.map((t) => `any ${t.qty} items ৳${t.discount.toLocaleString("en-IN")} off`).join(" · ")}
+              </span>
+              {dept.next && (
+                <span className="dept-offer-next">
+                  Ar {dept.need} ta item nile ৳{dept.next.discount.toLocaleString("en-IN")} off
+                  {dept.applied > 0 ? ` (ekhon ৳${dept.applied.toLocaleString("en-IN")} off cholche)` : ""}
                 </span>
               )}
             </div>

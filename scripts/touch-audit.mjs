@@ -322,6 +322,30 @@ check("the quantity stepper steps aside when a pack owns the quantity",
 check("buy-now adds the whole pack before it navigates",
   /if \(!addPack\(\)\) return;\s*setBuying\(true\);\s*router\.push\("\/checkout"\)/.test(pdpClient));
 
+/* Cross-product offer ("any 2 items → ৳200 off"): the rule priced the cart all along but no
+   screen mentioned it, so nobody added the second item. The nudge must be driven by the same
+   pure helper checkout uses, or the drawer would promise a discount the order never gives. */
+const cartDrawerSrc = stripComments(read("components/cart-drawer.tsx"));
+const cartPageSrc = stripComments(read("app/cart/page.tsx"));
+const comboSrc = stripComments(read("lib/combo.ts"));
+const comboAdmin = stripComments(read("app/admin/(panel)/combo-bundles/client.tsx"));
+check("the drawer's nudge comes from deptProgress, counting COMBO lines only",
+  /deptProgress\(deptUnits, deptTiers\)/.test(cartDrawerSrc) &&
+  /line\.comboEligible \? line\.qty \|\| 1 : 0/.test(cartDrawerSrc));
+check("the drawer shows the next tier's amount and how many items unlock it",
+  /Ar <b>\{dept\.need\}<\/b> ta item add korle/.test(cartDrawerSrc) &&
+  /dept\.next\.discount\.toLocaleString/.test(cartDrawerSrc));
+check("the cart page reads the same tiers from the public config, not a copy",
+  /deptTiers: c\?\.combo\?\.enabled === false \? \[\] : c\?\.combo\?\.deptTiers \|\| \[\]/.test(cartPageSrc) &&
+  /deptProgress\(deptUnits, cfg\.deptTiers\)/.test(cartPageSrc));
+check("the product page advertises the offer only on products that are in the programme",
+  /product\.comboEligible && deptTiers\.length > 0/.test(pdpClient) &&
+  /deptProgress\(deptUnits, deptTiers\)/.test(pdpClient));
+check("deptProgress never advertises a tier that pays less than the one already applied",
+  /t\.qty > units && t\.discount > applied/.test(comboSrc));
+check("admin gets one-tap 'any N items' rows instead of an empty qty box",
+  /\+ any \{n\} items/.test(comboAdmin) && /Math\.round|Number\(\(t\)\.qty\)|Number\(t\.qty\) === n/.test(comboAdmin));
+
 /* ------------------------------------------------------------------ summary */
 console.log(`\ntouch-audit: ${pass}/${fail}`);
 if (fail) {
