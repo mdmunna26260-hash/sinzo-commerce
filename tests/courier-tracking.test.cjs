@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loader } = require('./load-ts.cjs');
+const fs = require('node:fs');
 
 /* Steadfast → website courier status.
    Two layers are exercised:
@@ -336,4 +337,26 @@ test('a weak CRON_SECRET never authorises a sync run', () => {
   assert.equal(weak.isCronRequest(req), false);
   const none = loader({}, { NODE_ENV: 'test', SESSION_SECRET: 'unit-test-only-session-secret' })('lib/cron-auth.ts');
   assert.equal(none.isCronRequest(new Request('http://localhost', { headers: { authorization: 'Bearer ' + 'x'.repeat(40) } })), false);
+});
+
+test('the sync worker is shipped in the image and reachable as a compose service', () => {
+  // A missing COPY is invisible until the scheduler runs on the server: the image builds, the
+  // shop serves, and only `node scripts/courier-worker.js` answers ENOENT.
+  const dockerfile = fs.readFileSync('Dockerfile', 'utf8');
+  assert.match(dockerfile, /COPY --from=builder \/app\/scripts\/courier-worker\.js \.\/scripts\/courier-worker\.js/);
+  const compose = fs.readFileSync('docker-compose.yml', 'utf8');
+  assert.match(compose, /\n  courier:\n/);
+  assert.match(compose, /profiles: \["courier"\]/);           // never starts without being asked
+  assert.match(compose, /command: \["node", "scripts\/courier-worker\.js"\]/);
+  assert.match(compose, /COURIER_SYNC_API_URL: http:\/\/app:3000\/api\/cron\/courier-sync/);
+  assert.match(compose, /CRON_SECRET: \$\{CRON_SECRET:\?/);    // fails loudly instead of looping
+  // The worker refuses to start without a real secret, and can run one pass for cron.
+  const worker = fs.readFileSync('scripts/courier-worker.js', 'utf8');
+  assert.match(worker, /secret\.length < 32/);
+  assert.match(worker, /--once/);
+  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+  assert.equal(typeof pkg.scripts['courier:worker'], 'string');
+  assert.equal(typeof pkg.scripts['courier:sync'], 'string');
+  const docs = fs.readFileSync('docs/courier-tracking.md', 'utf8');
+  assert.match(docs, /--profile courier/);
 });

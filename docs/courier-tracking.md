@@ -50,17 +50,38 @@ automatically.
 
 ## Turning the schedule on (VPS)
 
-Pick one:
+**Yes — this needs one piece on the server.** Without it the storefront still shows live status on
+every `/track` visit, but nothing writes it back automatically: the stored status, the customer
+emails, the courier report, and the DELIVERED/RETURNED stock movement all wait for someone to press
+a button in the admin panel.
+
+Pick one. For the Docker/Dokploy stack, A is the intended one.
 
 ```bash
-# A) a worker next to the recovery worker
-npm run courier:worker                 # every 10 minutes, COURIER_SYNC_MINUTES overrides
+# A) the compose service (same image, one extra loopback container)
+#    .env must contain CRON_SECRET (32+ chars), e.g. CRON_SECRET=$(openssl rand -hex 32)
+docker compose --profile courier up -d --build
+docker compose --profile courier logs -f courier     # expect "Courier sync: checked=…, changed=…"
 
-# B) one pass from system cron
+# B) a worker on the host, only where the app port is reachable from the host
+npm run courier:worker                 # every 10 minutes; COURIER_SYNC_MINUTES overrides
+
+# C) one pass from system cron
 */10 * * * * cd /app && npm run courier:sync >> /var/log/sinzo-courier.log 2>&1
 
-# C) any scheduler that can send a bearer token
+# D) any scheduler that can send a bearer token
 curl -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3000/api/cron/courier-sync
+```
+
+The compose `app` service publishes **no host port** (Traefik fronts it), so B/C/D only work if the
+port is reachable where you run them. Inside the Docker network the worker uses
+`COURIER_SYNC_API_URL=http://app:3000/api/cron/courier-sync`, which the compose service already
+sets.
+
+Ad-hoc, without adding a container:
+
+```bash
+docker compose exec app node scripts/courier-worker.js --once
 ```
 
 `CRON_SECRET` must be at least 32 characters and not a placeholder; the endpoint fails closed

@@ -1658,3 +1658,26 @@ button confirms, the order page shows the trail), typecheck unchanged (~30 pre-e
 Real Steadfast delivery cannot be proven from the build sandbox — the courier is unreachable
 there. On the server: open an order with a consignment → **Refresh courier status** → the trail
 should appear, and a delivered parcel should flip to DELIVERED (stock minus) on its own.
+
+### 31a · The worker has to exist in the image, not just in the repo (2026-12-26)
+
+`scripts/courier-worker.js` was written and tested, and the Dockerfile copies scripts one by one
+(`ensure-db.js`, `abandoned-worker.js`) — it did not copy this one. The failure mode is nasty and
+quiet: the image builds, the shop serves, `/track` shows live status, and only the scheduler
+answers `ENOENT` at run time, on the server, days later.
+
+- `Dockerfile` — runner stage now copies `scripts/courier-worker.js` too.
+- `docker-compose.yml` — an optional `courier` service (same image, `command: node
+  scripts/courier-worker.js`, 128 MB cap, `COURIER_SYNC_API_URL=http://app:3000/...`). It is behind
+  `profiles: ["courier"]`, so a plain `docker compose up` never starts it and a missing
+  `CRON_SECRET` cannot leave a restarting container next to the shop. Turn it on with
+  `docker compose --profile courier up -d --build`.
+- `docs/courier-tracking.md` — the VPS section now says plainly that the server needs this, with
+  four ways to run it and a note that the `app` service publishes no host port (so a host cron
+  hitting `127.0.0.1:3000` would silently reach nothing).
+- `tests/courier-tracking.test.cjs` — one static test: the worker is `COPY`d in the image, the
+  compose service exists with its profile/command/env, the worker refuses a weak secret, and
+  `npm run courier:sync|courier:worker` both exist. That is the regression guard for exactly this
+  class of "works here, missing there" bug.
+
+Unit **528/528**, touch-audit **84/0**.
