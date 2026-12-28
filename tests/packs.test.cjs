@@ -106,3 +106,27 @@ test('stock is checked exactly the way checkout checks it', () => {
   // preorder ignores both caps
   assert.equal(P.packPlan([2, 2, 2], three, variants, { preorder: true, productStock: 0 }).ok, true);
 });
+
+test('a 2-pack is the same machine with two slots — not a special case', () => {
+  const variants = [v(1, 'Black', 'M', 6), v(2, 'White', 'M', 6, 1200), v(3, 'Navy', 'M', 0)];
+  const options = P.packOptions(1200, '[{"qty":2,"total":2200},{"qty":3,"total":3000}]');
+  assert.deepEqual(options.map((o) => [o.qty, o.total, o.unit, o.save]), [
+    [1, 1200, 1200, 0],
+    [2, 2200, 1100, 200],
+    [3, 3000, 1000, 600],
+  ]);
+  const two = options.find((o) => o.qty === 2);
+  // three tiers on the page (1/2/3), and the 2-pack fills exactly two slots
+  assert.deepEqual(P.defaultPackSlots(two.qty, variants, 1, false), [1, 2]);
+  const plan = P.packPlan([1, 2], two, variants, { productStock: 2 });
+  assert.equal(plan.ok, true);
+  assert.deepEqual(plan.lines, [{ variantId: 1, qty: 1 }, { variantId: 2, qty: 1 }]);
+  assert.equal(plan.total, 2200);
+  // a 2-pack with a third slot is refused (the page never asks, the guard still holds)
+  assert.match(P.packPlan([1, 2, 1], two, variants, {}).reason, /2 ta item lagbe/);
+  // the same variant twice is a legitimate 2-pack, but the stock cap still decides
+  assert.equal(P.packPlan([1, 1], two, variants, {}).ok, true);
+  assert.match(P.packPlan([3, 3], two, [...variants], {}).reason, /Navy · M/);
+  // price shown = min(variant sum, 2-pack total), exactly like checkout
+  assert.deepEqual(P.packPayTotal([1, 1], two, variants, 1200), { base: 2400, pay: 2200, save: 200 });
+});

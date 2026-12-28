@@ -302,6 +302,10 @@ check("every tab link and pager link keeps the active filters",
    three times and edit the colour twice. One tap must now add all three, and the price on the
    button must be the price the cart charges. */
 const packModule = stripComments(read("lib/packs.ts"));
+check("every tier gets its own radio — 2-pack and 3-pack sit side by side",
+  /\{packs\.map\(\(option\) => \(/.test(pdpClient) && /\{packs\.length > 1 && \(/.test(pdpClient));
+check("the 1-pack hint names every tier, not just the first",
+  /comboTiers\.map\(\(t\) => `\$\{t\.qty\}-pack e/.test(pdpClient));
 check("the pack switch is a radiogroup, one radio per tier (screen readers hear the choice)",
   /role="radiogroup"/.test(pdpClient) && /role="radio"/.test(pdpClient) && /aria-checked=\{option\.qty === pack\.qty\}/.test(pdpClient));
 check("one tap adds every slot of the pack",

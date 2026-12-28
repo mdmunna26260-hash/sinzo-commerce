@@ -1415,6 +1415,20 @@ one tap, with a per-unit price and a free-delivery nudge.
   has in stock, or more than the product's own stock toasts the reason and adds **nothing**
   (checkout applies exactly the same two stock caps, so this cannot fail one screen later).
 
+### 2-pack, 3-pack, and whatever comes next
+
+The pack size is not a feature flag — it is the tier. `comboOffers` row `{"qty":2,"total":2200}`
+produces a **2-pack** radio with two slots, `{"qty":3,"total":3000}` produces a **3-pack**, and
+both can live on the same product, so the switch reads `1-pack · 2-pack · 3-pack`. Nothing in
+`lib/packs.ts` knows the number 3; `PACK_QTY` does not exist. Cart pricing follows the same
+"best reachable tier" rule the cart already used for quantity combos, so a 2-pack of ৳1,200 tees
+lands at ৳2,200 (`save ৳200`) and three land at ৳3,000 (`save ৳600`) — including when the shopper
+starts from a 2-pack and adds one more item to the cart.
+
+Admin: `+ 2-pack` / `+ 3-pack` buttons next to `+ Add tier` add the row with the quantity already
+filled in (disabled when that tier exists), because typing `2` into an empty qty box and having
+nothing appear is how a shop owner concludes "the feature is broken".
+
 ### Why the quantity stepper disappears on these products
 
 With a pack switch present, the `−/+` stepper is hidden: quantity is now owned by the switch, and
@@ -1428,7 +1442,7 @@ pricing rule (`min` of variants and tier, never above base), pre-fill order (vie
 other colours → the rest; duplicates allowed), every refusal path, and both stock caps.
 Touch-audit grew 7 rules (radiogroup semantics, one-tap add of every slot, refusal instead of a
 partial add, button total = cart maths, sold-out options disabled, stepper steps aside, buy-now
-adds first). Unit **498/498**, touch-audit **70/0**, typecheck unchanged (30 pre-existing
+adds first). Unit **499/499**, touch-audit **72/0**, typecheck unchanged (30 pre-existing
 `@prisma/client` errors, none in the new files).
 
 Admin copy under Products → Combo offer now says what the tiers render as, so the next person

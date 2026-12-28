@@ -609,7 +609,9 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
               )}
               {pack.qty === 1 && comboHint && (
                 <span className={"combo-hint" + (comboHint.done ? " done" : "")}>
-                  {comboTiers.length ? `${comboTiers[0].qty}-pack nile ৳${comboTiers[0].save.toLocaleString("en-IN")} save hobe` : comboHint.text}
+                  {comboTiers.length
+                    ? comboTiers.map((t) => `${t.qty}-pack e ৳${t.save.toLocaleString("en-IN")} save`).join(" · ")
+                    : comboHint.text}
                 </span>
               )}
             </div>
