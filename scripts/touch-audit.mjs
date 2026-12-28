@@ -270,6 +270,82 @@ check("the quick-add button is a SIBLING of the card link (a nested button eats 
   /<\/(?:Card)?Link>\s*\n\s*<QuickAdd/.test(parts)); // CardLink = the card <Link> + view-transition morph
 check("an arrow press never starts a drag", /closest\?\.\("\.cg-arrow"\)/.test(gallery));
 
+/* Admin, on a phone: the consignment id is the field you retype into the courier's portal,
+   and a 9-digit value inside a badge cannot be selected without zooming. */
+const ordersList = stripComments(read("app/admin/(panel)/orders/client.tsx"));
+check("the CID badge is a copy button, not a static span",
+  /<button\s+type="button"\s+className="order-mobile-consignment"/.test(ordersList));
+check("copying a CID stops the tap from also opening the order card",
+  /copyCid\(e, String\(o\.courierConsignmentId\)\)/.test(ordersList) &&
+  /e\.preventDefault\(\); e\.stopPropagation\(\);/.test(functionBody(ordersList, "const copyCid =")));
+check("the copied value is the bare consignment id (no \"CID \" prefix)",
+  /copyText\(cid\)/.test(ordersList));
+
+/* Order filters: the panel used to narrow only the 50 rows on screen. The server now owns
+   every filter, and the phone gets a floating button + sheet instead of a panel that pushes
+   the list down. */
+const ordersClient = stripComments(read("app/admin/(panel)/orders/client.tsx"));
+const ordersPage = stripComments(read("app/admin/(panel)/orders/page.tsx"));
+check("the order list filters on the SERVER (no page-only narrowing left)",
+  /orderFilterWhere/.test(ordersPage) && /parseOrderFilters/.test(ordersPage) &&
+  /const list = orders;/.test(ordersClient) && !/orders\.filter\(\(o\) =>/.test(ordersClient));
+check("phone gets a floating filter button that opens a sheet",
+  /className=\{"orders-fab"/.test(ordersClient) && /setSheetOpen\(true\)/.test(ordersClient) && /className="orders-sheet"/.test(ordersClient));
+check("filters are applied as one navigation (draft + Apply), search on a debounce",
+  /applyFilters\(draft\)/.test(ordersClient) && /setTimeout\(\(\) => go\(hrefFor\(tab, 1, \{ \.\.\.filters, q: next \}\)\), 350\)/.test(ordersClient));
+check("the sheet closes on Escape and restores page scrolling",
+  /event\.key === "Escape"/.test(ordersClient) && /document\.body\.style\.overflow = previous/.test(ordersClient));
+check("every tab link and pager link keeps the active filters",
+  /go\(hrefFor\(key, 1\)\)/.test(ordersClient) && /for \(const \[key, value\] of filtersToSearch\(nextFilters\)\)/.test(ordersClient));
+
+/* Multi-pack (1-pack / 3-pack): the tier was priced but not buyable — a shopper had to tap +
+   three times and edit the colour twice. One tap must now add all three, and the price on the
+   button must be the price the cart charges. */
+const packModule = stripComments(read("lib/packs.ts"));
+check("every tier gets its own radio — 2-pack and 3-pack sit side by side",
+  /\{packs\.map\(\(option\) => \(/.test(pdpClient) && /\{packs\.length > 1 && \(/.test(pdpClient));
+check("the 1-pack hint names every tier, not just the first",
+  /comboTiers\.map\(\(t\) => `\$\{t\.qty\}-pack e/.test(pdpClient));
+check("the pack switch is a radiogroup, one radio per tier (screen readers hear the choice)",
+  /role="radiogroup"/.test(pdpClient) && /role="radio"/.test(pdpClient) && /aria-checked=\{option\.qty === pack\.qty\}/.test(pdpClient));
+check("one tap adds every slot of the pack",
+  /for \(const entry of plan\.lines\) add\(lineFor\(entry\.variantId\), entry\.qty\)/.test(functionBody(pdpClient, "const addPack =")));
+check("an incomplete pack is refused out loud, never half-added",
+  /if \(!plan\.ok\) \{ toast\(plan\.reason/.test(functionBody(pdpClient, "const addPack =")));
+check("the button's total comes from the same maths as the cart (min of variant sum and tier)",
+  /packPayTotal\(slotIds, pack, product\.variants, product\.price\)/.test(pdpClient) &&
+  /packPayTotal/.test(packModule));
+check("a sold-out variant cannot be picked into a slot",
+  /disabled=\{!available\}/.test(pdpClient));
+check("the quantity stepper steps aside when a pack owns the quantity",
+  /\{packs\.length <= 1 && \(/.test(pdpClient));
+check("buy-now adds the whole pack before it navigates",
+  /if \(!addPack\(\)\) return;\s*setBuying\(true\);\s*router\.push\("\/checkout"\)/.test(pdpClient));
+
+/* Cross-product offer ("any 2 items → ৳200 off"): the rule priced the cart all along but no
+   screen mentioned it, so nobody added the second item. The nudge must be driven by the same
+   pure helper checkout uses, or the drawer would promise a discount the order never gives. */
+const cartDrawerSrc = stripComments(read("components/cart-drawer.tsx"));
+const cartPageSrc = stripComments(read("app/cart/page.tsx"));
+const comboSrc = stripComments(read("lib/combo.ts"));
+const comboAdmin = stripComments(read("app/admin/(panel)/combo-bundles/client.tsx"));
+check("the drawer's nudge comes from deptProgress, counting COMBO lines only",
+  /deptProgress\(deptUnits, deptTiers\)/.test(cartDrawerSrc) &&
+  /line\.comboEligible \? line\.qty \|\| 1 : 0/.test(cartDrawerSrc));
+check("the drawer shows the next tier's amount and how many items unlock it",
+  /Ar <b>\{dept\.need\}<\/b> ta item add korle/.test(cartDrawerSrc) &&
+  /dept\.next\.discount\.toLocaleString/.test(cartDrawerSrc));
+check("the cart page reads the same tiers from the public config, not a copy",
+  /deptTiers: c\?\.combo\?\.enabled === false \? \[\] : c\?\.combo\?\.deptTiers \|\| \[\]/.test(cartPageSrc) &&
+  /deptProgress\(deptUnits, cfg\.deptTiers\)/.test(cartPageSrc));
+check("the product page advertises the offer only on products that are in the programme",
+  /product\.comboEligible && deptTiers\.length > 0/.test(pdpClient) &&
+  /deptProgress\(deptUnits, deptTiers\)/.test(pdpClient));
+check("deptProgress never advertises a tier that pays less than the one already applied",
+  /t\.qty > units && t\.discount > applied/.test(comboSrc));
+check("admin gets one-tap 'any N items' rows instead of an empty qty box",
+  /\+ any \{n\} items/.test(comboAdmin) && /Math\.round|Number\(\(t\)\.qty\)|Number\(t\.qty\) === n/.test(comboAdmin));
+
 /* ------------------------------------------------------------------ summary */
 console.log(`\ntouch-audit: ${pass}/${fail}`);
 if (fail) {

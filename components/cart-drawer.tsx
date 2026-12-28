@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { imgSrc } from "./img-src";
-import { useCart, toast, type CartLine } from "./store";
+import { getCfg, useCart, toast, type CartLine } from "./store";
+import { deptProgress } from "@/lib/combo";
 import { sortSizes } from "@/lib/sizes";
 
 const CartDrawerContext = createContext<((opener?: HTMLElement | null) => void) | null>(null);
@@ -41,6 +42,15 @@ export default function CartDrawerProvider({ children }: { children: React.React
     };
   }, [open]);
 
+  /* Cross-product offer ("any 2 items → ৳200 off") — the rule already priced the cart, but
+     nobody could SEE it, so a shopper with two eligible items never learned the third one
+     was worth ৳400. Same numbers as checkout: units = qty of combo-department lines only. */
+  const cfg = typeof document === "undefined" ? null : getCfg();
+  const deptTiers = cfg?.combo?.enabled === false ? [] : cfg?.combo?.deptTiers;
+  const deptUnits = lines.reduce((sum, line) => sum + (line.comboEligible ? line.qty || 1 : 0), 0);
+  const dept = deptProgress(deptUnits, deptTiers);
+  const deptPct = dept.next ? Math.min(100, Math.round((deptUnits / dept.next.qty) * 100)) : 100;
+
   const show = (opener?: HTMLElement | null) => { openerRef.current = opener || (document.activeElement instanceof HTMLElement ? document.activeElement : null); setOpen(true); };
   const close = () => setOpen(false);
   return (
@@ -55,6 +65,21 @@ export default function CartDrawerProvider({ children }: { children: React.React
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
               </button>
             </div>
+            {ready && lines.length > 0 && (dept.next || dept.applied > 0) && (
+              <div className={"dept-nudge" + (dept.next ? "" : " done")} role="status">
+                {dept.next ? (
+                  <>
+                    <span>
+                      Ar <b>{dept.need}</b> ta item add korle <b>৳{dept.next.discount.toLocaleString("en-IN")}</b> off
+                      {" "}(any {dept.next.qty} items)
+                    </span>
+                    <span className="dept-bar" aria-hidden="true"><i style={{ width: deptPct + "%" }} /></span>
+                  </>
+                ) : (
+                  <span>৳{dept.applied.toLocaleString("en-IN")} combo discount applied ✓</span>
+                )}
+              </div>
+            )}
             <div className="cart-drawer-content">
               {!ready ? <p role="status">Loading your cart…</p> : !lines.length ? (
                 <div className="cart-drawer-empty"><p>Your cart is empty.</p><Link href="/products" className="btn btn-outline" onClick={close}>Start shopping</Link></div>

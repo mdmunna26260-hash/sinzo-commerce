@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useCart, toast } from "@/components/store";
 import { imgSrc, imgSrcSet } from "@/components/parts";
 import { checkoutTotals, couponDiscount, nonNegativeAmount } from "@/lib/checkout-pricing";
-import { bestBundleSavings } from "@/lib/combo";
+import { bestBundleSavings, deptProgress } from "@/lib/combo";
 
 /* Cart — original clean layout + "Continue Shopping" button on top. */
 export default function CartPage() {
@@ -13,7 +13,7 @@ export default function CartPage() {
   const [applied, setApplied] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [sizing, setSizing] = useState<string | null>(null);
-  const [cfg, setCfg] = useState({ freeT: 0, inside: 80, outside: 140 });
+  const [cfg, setCfg] = useState<{ freeT: number; inside: number; outside: number; deptTiers: any[] }>({ freeT: 0, inside: 80, outside: 140, deptTiers: [] });
   const [bundles, setBundles] = useState<any[]>([]);
   const [giftRule, setGiftRule] = useState<any>(null);
   const [giftOpen, setGiftOpen] = useState(false);
@@ -28,11 +28,17 @@ export default function CartPage() {
         freeT: nonNegativeAmount(c?.shipping?.freeShippingThreshold),
         inside: nonNegativeAmount(c?.shipping?.insideDhaka, 80),
         outside: nonNegativeAmount(c?.shipping?.outsideDhaka, 140),
+        // cross-product offer ("any 2 items → ৳200 off") — same tiers checkout charges
+        deptTiers: c?.combo?.enabled === false ? [] : c?.combo?.deptTiers || [],
       });
     } catch {}
   }, []);
 
   const bundleSavings = bestBundleSavings(lines, bundles);
+  /* Units of combo-department products only — identical to the checkout rule, so the nudge
+     here and the "Combo offer" row below always describe the same money. */
+  const deptUnits = lines.reduce((sum, line) => sum + (line.comboEligible ? line.qty || 1 : 0), 0);
+  const dept = deptProgress(deptUnits, cfg.deptTiers);
   // free-gift entitlement: RAW subtotal of non-gift, non-excluded lines vs tiers
   const giftExcl = new Set<number>(giftRule?.excludeProductIds || []);
   const giftEligibleSubtotal = lines.reduce((s, l) => s + (l.freeGift || giftExcl.has(l.productId) ? 0 : l.qty * l.price), 0);
@@ -192,6 +198,12 @@ export default function CartPage() {
             </div>
             <div className="freebar"><i style={{ width: (ship === 0 ? 100 : Math.min(100, (effectiveTotal / FREE_T) * 100)) + "%" }} /></div>
           </>}
+          {dept.next && (
+            <div className="dept-note" role="status">
+              Ar <b>{dept.need}</b> ta item add korle <b>৳{dept.next.discount.toLocaleString("en-IN")}</b> off
+              {" "}(any {dept.next.qty} items){dept.applied > 0 ? " — ekhon ৳" + dept.applied.toLocaleString("en-IN") + " off cholche" : ""}
+            </div>
+          )}
           <div className="sum-row"><span>Subtotal ({itemCount} items)</span><span>৳{subtotal.toLocaleString("en-IN")}</span></div>
           {comboSavings > 0 && <div className="sum-row" style={{ color: "var(--ok)" }}><span>Combo offer</span><span>−৳{comboSavings.toLocaleString("en-IN")}</span></div>}
           {bundleSavings > 0 && <div className="sum-row" style={{ color: "var(--ok)" }}><span>Bundle offer</span><span>−৳{bundleSavings.toLocaleString("en-IN")}</span></div>}

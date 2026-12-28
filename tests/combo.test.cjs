@@ -194,3 +194,33 @@ test('bestBundleSavings: the "one unit" reference is the cheapest line, whatever
     : [{ productId: 1, price: 1200, qty: 1 }, { productId: 1, price: 800, qty: 1 }, { productId: 2, price: 900, qty: 1 }];
   assert.equal(bestBundleSavings(lines(true), bundles), bestBundleSavings(lines(false), bundles));
 });
+
+test('cross-product progress: what is live now and what unlocks next', () => {
+  const { deptProgress } = loader()('lib/combo.ts');
+  const tiers = [{ qty: 2, discount: 200 }, { qty: 3, discount: 400 }, { qty: 5, discount: 900 }];
+  assert.deepEqual(deptProgress(0, tiers), { units: 0, applied: 0, next: { qty: 2, discount: 200 }, need: 2 });
+  assert.deepEqual(deptProgress(1, tiers), { units: 1, applied: 0, next: { qty: 2, discount: 200 }, need: 1 });
+  assert.deepEqual(deptProgress(2, tiers), { units: 2, applied: 200, next: { qty: 3, discount: 400 }, need: 1 });
+  assert.deepEqual(deptProgress(3, tiers), { units: 3, applied: 400, next: { qty: 5, discount: 900 }, need: 2 });
+  assert.deepEqual(deptProgress(4, tiers), { units: 4, applied: 400, next: { qty: 5, discount: 900 }, need: 1 });
+  // past the last tier: the discount stays, nothing is "next"
+  assert.deepEqual(deptProgress(9, tiers), { units: 9, applied: 900, next: null, need: 0 });
+  // a junk tier that pays less than a cheaper one is never advertised as the next step
+  assert.deepEqual(deptProgress(2, [{ qty: 2, discount: 300 }, { qty: 3, discount: 100 }]),
+    { units: 2, applied: 300, next: null, need: 0 });
+  // junk input is "no offer", never NaN on the page
+  assert.deepEqual(deptProgress("x", null), { units: 0, applied: 0, next: null, need: 0 });
+});
+
+test('any-2 counts UNITS across combo products (two of one product counts as two)', () => {
+  const { cartComboQuote } = loader()('lib/combo.ts');
+  const tiers = [{ qty: 2, discount: 200 }, { qty: 3, discount: 400 }];
+  const line = (productId, price, qty) => ({ productId, price, qty, comboEligible: true });
+  // two different products
+  assert.deepEqual(cartComboQuote([line(1, 900, 1), line(2, 700, 1)], undefined, tiers), { subtotal: 1400, savings: 200 });
+  // two of the same product
+  assert.deepEqual(cartComboQuote([line(1, 900, 2)], undefined, tiers), { subtotal: 1600, savings: 200 });
+  // a non-combo product never counts toward the offer
+  const mixed = [{ productId: 1, price: 900, qty: 1, comboEligible: true }, { productId: 9, price: 500, qty: 1 }];
+  assert.deepEqual(cartComboQuote(mixed, undefined, tiers), { subtotal: 1400, savings: 0 });
+});

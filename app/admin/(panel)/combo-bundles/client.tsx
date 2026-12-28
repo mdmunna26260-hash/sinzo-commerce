@@ -89,10 +89,12 @@ export default function ComboBundlesClient({ initialBundles, eligibleProducts, a
       </p>
 
       <div className="card" style={{ padding: 16, marginBottom: 22 }}>
-        <h3 style={{ margin: "0 0 6px" }}>Department combo rule (combo section)</h3>
+        <h3 style={{ margin: "0 0 6px" }}>Any N items → ৳ off (mix any products)</h3>
         <p style={{ color: "var(--muted)", fontSize: 13, marginBottom: 10 }}>
-          Combo department er product theke cart e mot {"{qty}"} ta item nile {"{discount}"} taka discount.
-          1 ta item e kono discount nei. Ei amount gula apni set korben.
+          Combo department er <b>je kono</b> product theke cart e mot <b>N ta item</b> nile <b>৳X off</b>.
+          E.g. “2 items → ৳200”, “3 items → ৳400”. Ek e product er 2 ta o dhora hoy, ar best reachable tier
+          (shobcheye boro discount) apply hoy — duita tier ekshathe jog hoy na. Ei offer ta customer cart drawer,
+          cart page ar product page e dekhte pabe.
         </p>
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 10, cursor: "pointer" }}>
           <input type="checkbox" checked={deptEnabled} onChange={(e) => setDeptEnabled(e.target.checked)} /> Rule on
@@ -106,7 +108,17 @@ export default function ComboBundlesClient({ initialBundles, eligibleProducts, a
             <button type="button" className="abtn" onClick={() => setDeptTiers((c) => c.filter((_, j) => j !== i))}>✕</button>
           </div>
         ))}
-        {deptEnabled && <button type="button" className="abtn" style={{ marginBottom: 10 }} onClick={() => setDeptTiers((c) => [...c, { qty: "", discount: "" }])}>+ Add rule</button>}
+        {deptEnabled && (
+          <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+            <button type="button" className="abtn" onClick={() => setDeptTiers((c) => [...c, { qty: "", discount: "" }])}>+ Add rule</button>
+            {[2, 3].map((n) => (
+              <button key={n} type="button" className="abtn" disabled={deptTiers.some((t) => Number(t.qty) === n)}
+                onClick={() => setDeptTiers((c) => [...c, { qty: String(n), discount: "" }])}>
+                + any {n} items
+              </button>
+            ))}
+          </div>
+        )}
         <div>
           <button className="btn" onClick={saveDept} disabled={busy}>Save department rule</button>
           {msg && <span style={{ marginLeft: 10, fontSize: 13 }}>{msg}</span>}

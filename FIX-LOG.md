@@ -1286,3 +1286,209 @@ plus a smoke on the VPS. And the backup screen has only been type-checked agains
 database: click **Create** once on a live deployment (expect a file in `/app/backups` and a row
 in the list) before trusting it with a restore, and keep `deploy/backup` (pg_dump) as the
 independent copy.
+
+## 26 · Admin orders: CID tap-to-copy (2026-12-27)
+
+Owner (mobile screenshot, ORD-1335): "Cid copy button deo." The consignment id was a static
+badge — `CID 339106205` — and that is exactly the value you retype into the Steadfast portal to
+find a parcel. On a phone a 9-digit string inside a pill cannot be selected without zooming in
+and dragging handles, so the one thing an admin does with that number was the hardest thing on
+the screen.
+
+- `app/admin/(panel)/orders/client.tsx` — the badge is a `<button type="button">` with a small
+  copy glyph; tapping it copies the **bare id** (`339106205`, not `CID 339106205`) and shows the
+  same toast the phone-number copy already used. `preventDefault` + `stopPropagation`, so the
+  tap never also opens the order card underneath it. `aria-label`/`title` name the courier and
+  the value for screen readers.
+- Order detail page — the same chip next to "Steadfast · in review" (`🚚 Steadfast 339106205`)
+  is now tap-to-copy too, reusing that page's existing "… copied." status line.
+- `app/admin/admin.css` — the badge keeps its exact look (soft accent pill) but gets
+  `cursor: pointer`, a pressed state, and `:focus-visible` ring; no min-height bump, so the head
+  row does not reflow on the 360px screenshot width.
+- `scripts/touch-audit.mjs` — three new rules (55 → **58**): the badge must be a copy button, the
+  tap must not open the card, and the copied string must be the bare id.
+
+Verified: unit 482/482, touch-audit 58/0, `tsc` unchanged at the 29 Prisma-client errors.
+
+## 27 · Order filters that actually filter: product, size, payment, zone, dates — plus a floating button (2026-12-27)
+
+Owner's question, from the Orders screen: "order filter aro better use er jonno ki ki kora jay?
+Like product onujay order filter and size onujay order filter etc. Floating filter button."
+
+The honest answer had to start with the bug behind the question. The page said it out loud:
+
+> Showing 1–50 of 306 orders · page 1 of 7. Payment, date and zone filters apply to this page only.
+
+Only the **tab** was part of the query. Payment / date / zone / search ran in the browser on the
+50 rows already on screen, so "Paid + last 7 days" answered with an empty page while matching
+orders sat on page 3, and the tab badges (306, 4, 251…) ignored every filter. Asking for a
+product filter on top of that would have been a third layer of the same mistake — you cannot
+filter 306 orders by product in the browser when you only have 50 of them.
+
+### What is server-side now (`lib/order-filters.ts`, new)
+
+One pure module turns the URL into a Prisma `where`, so the heading count, the tab badges, the
+pager, the empty state and the CSV all describe the same query:
+
+- **Product** — `?product=<id>`, `items: { some: { productId } }`, i.e. any line of the order,
+  not just the first. The picker lists only products that appear in an order.
+- **Size** — `?size=M`. Matched on the stored label (`OrderItem.variant` is always
+  `size · color`, lib/checkout-items.ts): `variant = "M"` or `variant startsWith "M · "`
+  (plus the legacy `" / "` separator). Deliberately not a variantId join: `OrderItem` has no
+  relation to `ProductVariant` (the label is the historical record), so an order whose variant
+  row was deleted or renamed still filters correctly. The separator is part of the pattern, so
+  "L" can never match "XL".
+- **Payment, delivery zone, date range** — the three that used to be page-only. The date presets
+  are rolling Dhaka-day windows that **include today** ("last 7 days" = today + 6), plus a
+  **custom** `?range=custom&from=&to=` range through `dhakaMidnight()` (store calendar, not the
+  server's UTC clock).
+- **Search** — `?q=` now reaches all 306 orders: every term must match somewhere (code, name,
+  phone, CID, item title, variant), so "sadia 017" narrows instead of widening.
+- Garbage in the URL is "no filter", never a 500. `?product=` is new, so nothing in the wild has
+  ever sent a bad value — but the guard went in with it: `?product=99999999999999` is past the
+  int4 ceiling of the id column, and Postgres answers such a bind with "value out of range for
+  type integer" (Prisma P2033), which would have turned the list into a 500 for anyone who
+  edited the URL. Now it is ignored like any other junk.
+
+### What the screen does with it
+
+- **Phone: a floating "Filters" button** (bottom-right, above the admin dock) with a count badge,
+  opening a bottom sheet — the panel no longer pushes the list down, and the thumb reaches it.
+  The sheet and the desktop panel render **one** field definition, so a filter cannot exist in
+  one and be missing in the other. Escape closes it, the page behind does not scroll.
+- **Draft + Apply**: changing five selects is one navigation, not five. Search is the exception —
+  it navigates on a 350 ms debounce, because a search box that needs a button feels broken.
+- **Chips**: every active filter is a removable chip (`Size M ×`, `Vintage Light Blue boxy fit ×`,
+  `1 → 5 Dec ×`) plus "Clear all", so the state is readable at a glance instead of hidden inside
+  a collapsed panel.
+- **Tab badges respect the filters** ("if I switched to Delivered, how many would I see"), and
+  tab/pager links carry the filters along.
+- **Export CSV follows the filters** (`Export filtered CSV`, filename `orders-filtered-….csv`).
+  The tab is deliberately *not* applied: an export that silently shrank to "Confirmed" is how an
+  accounting total goes missing.
+
+### Verification
+
+`tests/order-filters.test.cjs` (new, 9 tests): junk URLs, product/size clauses, Dhaka day
+boundaries for every preset, custom range inclusivity + backwards ranges, multi-term search,
+URL round-trip, size ordering. `tests/orders-layout.test.cjs` was rewritten for the new
+behaviour — the harness now renders with `filters/products/sizes` and asserts that a filter
+change produces exactly **one** navigation, that chips drop only themselves, and that the phone
+sheet exists with the same fields (26 tests). `tests/dhaka-time.test.cjs` follows the date maths
+to its new home. Unit **492/492**, touch-audit **63/0** (5 new rules), typecheck unchanged.
+
+### Natural next steps (not done, so they stay decisions)
+
+Sort (newest / biggest / oldest), saved views ("My Monday queue"), filter by courier status
+(not sent / in review / returned), by risk level, and "size M **and** product X" as one chip
+today, two matches tomorrow if a shop ever needs OR semantics.
+
+## 28 · 1-pack / 3-pack: the combo tier becomes something you can actually buy (2026-12-28)
+
+The shop has been able to *price* quantity combos for a while — `product.comboOffers` like
+`[{"qty":3,"total":2300}]`, enforced server-side by `lib/combo.ts` → `lib/checkout-items.ts`.
+What it could not do was *sell* one: the product page printed the tiers as read-only chips
+("3 ta ৳2300 · save ৳400") and left the customer to tap `+` three times and edit the colour
+selector twice, hoping the cart would notice. The screenshots the owner sent show the shape the
+shop wants: a **1-pack / 3-pack switch**, each item's colour picked inside the offer, added in
+one tap, with a per-unit price and a free-delivery nudge.
+
+### What is on the page now
+
+- A **switch** (`role="radiogroup"`) with one radio per usable tier: `1-pack ৳1,200`,
+  `3-pack ৳1,000 each · save ৳600`. A tier that is not cheaper than buying the same quantity one
+  by one is dropped by `packOptions()` — the same rule `comboQuote()` already applies, so the
+  page can never advertise a "deal" that costs more.
+- Pick a multi-pack and **one slot appears per unit**, pre-filled with the variant being viewed
+  and then the next in-stock variants, preferring a different colour where one exists. Every slot
+  is a normal `<select>` of `Colour · Size`, with sold-out variants disabled and labelled
+  "— sold out" (preorder products ignore stock, as everywhere else).
+- The summary line is **the price checkout will charge**, not the tier in isolation: packs price
+  as `min(Σ chosen variant prices, tier total)` (`packPayTotal`, mirroring
+  `buildCheckoutItems`), so filling the pack with cheaper variants cannot produce a cart that is
+  cheaper than the button said.
+- **Free-delivery nudge** from the shop's own `shipping.freeAt`: "Ei pack e free delivery ✓" only
+  when this pack actually crosses the threshold, otherwise "Ar ৳X lagbe free delivery er jonno".
+- **One tap** ("Add 3 to cart · ৳3,000") adds every slot; the cart merges identical variants, and
+  "Buy now" adds the whole pack before it navigates to checkout.
+- Validation is loud, never partial: an empty slot, a sold-out variant, more units than a variant
+  has in stock, or more than the product's own stock toasts the reason and adds **nothing**
+  (checkout applies exactly the same two stock caps, so this cannot fail one screen later).
+
+### 2-pack, 3-pack, and whatever comes next
+
+The pack size is not a feature flag — it is the tier. `comboOffers` row `{"qty":2,"total":2200}`
+produces a **2-pack** radio with two slots, `{"qty":3,"total":3000}` produces a **3-pack**, and
+both can live on the same product, so the switch reads `1-pack · 2-pack · 3-pack`. Nothing in
+`lib/packs.ts` knows the number 3; `PACK_QTY` does not exist. Cart pricing follows the same
+"best reachable tier" rule the cart already used for quantity combos, so a 2-pack of ৳1,200 tees
+lands at ৳2,200 (`save ৳200`) and three land at ৳3,000 (`save ৳600`) — including when the shopper
+starts from a 2-pack and adds one more item to the cart.
+
+Admin: `+ 2-pack` / `+ 3-pack` buttons next to `+ Add tier` add the row with the quantity already
+filled in (disabled when that tier exists), because typing `2` into an empty qty box and having
+nothing appear is how a shop owner concludes "the feature is broken".
+
+### Why the quantity stepper disappears on these products
+
+With a pack switch present, the `−/+` stepper is hidden: quantity is now owned by the switch, and
+two controls that both claim to set the quantity is how a customer ends up with 5 items while
+believing they chose 3. Products with no usable tier keep the old stepper, unchanged.
+
+### Verification
+
+`lib/packs.ts` is pure (no React, no DB), so `tests/packs.test.cjs` (new, 6 tests) asserts the
+pricing rule (`min` of variants and tier, never above base), pre-fill order (viewed variant →
+other colours → the rest; duplicates allowed), every refusal path, and both stock caps.
+Touch-audit grew 7 rules (radiogroup semantics, one-tap add of every slot, refusal instead of a
+partial add, button total = cart maths, sold-out options disabled, stepper steps aside, buy-now
+adds first). Unit **499/499**, touch-audit **72/0**, typecheck unchanged (30 pre-existing
+`@prisma/client` errors, none in the new files).
+
+Admin copy under Products → Combo offer now says what the tiers render as, so the next person
+who types `3, 2300` knows they are building a switch, not a badge.
+
+### Not done, on purpose
+
+An all-one-colour shortcut ("3 × Black"), a per-slot size guide, and a "mix any 3 across
+products" bundle (the cross-product `bundles` table already prices those) are still decisions,
+not code.
+
+## 29 · "Any 2 items ৳200 off / any 3 items ৳400 off" — the rule existed, nobody could see it (2026-12-28)
+
+`combo.deptTiers` (`[{qty:2,discount:200},{qty:3,discount:400}]`) has been enforced for a while:
+`cartComboQuote` and `buildCheckoutItems` count the **units of combo-department products** in the
+cart and subtract the best reachable discount, so "any 2 products" and "any 3 products" already
+priced correctly at checkout. What did not exist was a single pixel telling the shopper. A rule
+that only appears as `−৳200` on the invoice is not an offer; it is a surprise.
+
+### What is on the page now
+
+- **Cart drawer**: a strip above the items — "Ar **1** ta item add korle **৳400** off (any 3
+  items)" with a progress bar, or "৳200 combo discount applied ✓" when the top tier is reached.
+  It is computed by `deptProgress()` — the same pure module checkout uses — so the drawer can
+  never promise a discount the order will not give.
+- **Cart page**: the same sentence above the totals, alongside the existing "Combo offer" row.
+- **Product page**: on a combo-department product, a "Mix & match — any 2 items ৳200 off · any 3
+  items ৳400 off" block under the pack switch, plus how many more items the cart needs. It is
+  shown **only** on eligible products, because the offer does not apply anywhere else.
+- **Admin → Combo Bundles**: the rule is now titled "Any N items → ৳ off (mix any products)",
+  explains that two of the *same* product count as two, that the best reachable tier wins (tiers
+  do not add up), and has `+ any 2 items` / `+ any 3 items` buttons instead of an empty qty box.
+
+### The one thing to configure carefully
+
+The any-N discount is applied **on top of** a product's own quantity combo (a 2-pack of ৳1,200
+tees at ৳2,200 plus "any 2 items ৳200 off" lands at ৳2,000). That is deliberate double-dipping
+and it is how the checkout has always worked — but if that is too generous, set the any-N
+discount with that in mind rather than expecting the two to cap each other.
+
+### Verification
+
+`lib/combo.ts` grew `deptProgress()` (pure: units, applied, next, need) and its edge cases live in
+`tests/combo.test.cjs`: 0→1→2→3→4→past-the-last-tier, a junk tier that pays less than a cheaper
+one is never advertised as "next", junk input never yields NaN, and a same-product pair counts
+toward the offer while a non-combo line does not. Unit **501/501**, touch-audit **78/0** (6 new
+rules: the drawer nudge comes from `deptProgress`, counts only `comboEligible` lines, names the
+next amount and count, the cart page reads the same public config, the product page gates on
+`comboEligible`, and admin keeps one-tap rows). Typecheck unchanged.

@@ -413,6 +413,13 @@ body:has(.admin-body) .to-top { bottom: calc(104px + env(safe-area-inset-bottom)
 .orders-page :is(button, a, select):focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 3px; }
 .orders-action-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; margin: 10px 0 0; border-radius: 10px; background: var(--ad-green-soft); color: var(--ad-green); font-size: 12px; }
 .orders-action-notice.is-error { color: var(--ad-red); background: var(--ad-red-soft); }
+/* Consignment id on the order page — same tap-to-copy affordance as the list badge. */
+.cid-copy { display: inline-flex; align-items: center; gap: 4px; padding: 1px 5px; border: 1px solid var(--ad-line); border-radius: 5px; background: var(--ad-bg); color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cid-copy b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cid-copy svg { flex: none; opacity: .7; }
+.cid-copy:active { background: var(--ad-accent-soft); border-color: var(--ad-accent); }
+.cid-copy:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 1px; }
+
 .orders-action-notice button { min-width: 32px; min-height: 32px; background: transparent; border: 0; color: inherit; cursor: pointer; }
 @media (max-width: 760px) {
   .orders-page .orders-desktop-list { display: none; }
@@ -422,7 +429,11 @@ body:has(.admin-body) .to-top { bottom: calc(104px + env(safe-area-inset-bottom)
   .order-mobile-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--ad-line-soft); }
   .order-mobile-head input { margin: 0 2px 0 0; }
   .order-mobile-code { font-size: 12px; font-weight: 750; color: var(--ad-text); text-decoration: none; min-width: 0; overflow-wrap: anywhere; }
-  .order-mobile-consignment { font-size: 10px; font-weight: 600; color: var(--ad-accent); padding: 3px 6px; border-radius: 6px; background: var(--ad-accent-soft); max-width: 40%; overflow-wrap: anywhere; line-height: 1.4; }
+  /* A button, not a badge: tapping it copies the CID (no long-press text selection on a phone). */
+  .order-mobile-consignment { display: inline-flex; align-items: center; gap: 4px; font-family: inherit; font-size: 10px; font-weight: 600; color: var(--ad-accent); padding: 3px 6px; border: 0; border-radius: 6px; background: var(--ad-accent-soft); max-width: 40%; overflow-wrap: anywhere; line-height: 1.4; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .order-mobile-consignment svg { flex: none; opacity: .75; }
+  .order-mobile-consignment:active { background: var(--ad-accent); color: #fff; }
+  .order-mobile-consignment:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 2px; }
   .order-mobile-head .pill { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 9px; padding: 3px 7px; letter-spacing: .025em; border: 1px solid currentColor; }
   .order-mobile-head .pill i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; flex: none; }
   .order-mobile-content { display: block; padding: 6px 0; color: var(--ad-text); text-decoration: none; }
@@ -540,6 +551,42 @@ body:has(.admin-body) .to-top { bottom: calc(104px + env(safe-area-inset-bottom)
 .dashboard-work a:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 3px; }
 .orders-queue-context { font-size: 11px; color: var(--ad-sub); padding: 9px 11px; margin-bottom: 12px; border: 1px solid var(--ad-line); background: var(--ad-card); border-radius: 9px; }
 .orders-queue-context a { color: var(--ad-accent); text-decoration: underline; text-underline-offset: 3px; }
+/* ---- order filters: chips, floating button (phone), bottom sheet ---- */
+.orders-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; }
+.orders-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 3px 4px 3px 9px; border: 1px solid var(--ad-accent-line); border-radius: 999px; background: var(--ad-accent-soft); color: var(--ad-accent); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.orders-chip i { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; font-style: normal; font-size: 13px; line-height: 1; background: var(--ad-card); }
+.orders-chip.is-clear { background: transparent; border-style: dashed; border-color: var(--ad-line); color: var(--ad-sub); padding: 3px 10px; }
+.orders-chip:active { transform: scale(.97); }
+.orders-chip:focus-visible { outline: 2px solid var(--ad-accent); outline-offset: 2px; }
+.orders-filter-actions { display: flex; gap: 8px; align-items: center; margin-left: auto; }
+.orders-filter-actions .abtn { width: auto; }
+.orders-filter-pending { font-size: 11px; color: var(--ad-accent); }
+/* The floating button is the phone answer to a filter panel: it stays under the thumb while
+   the list scrolls, and it clears the admin dock (that chrome sits ~86px up from the edge). */
+.orders-fab { display: none; }
+@media (max-width: 760px) {
+  /* the row's Filters toggle is replaced by the floating button on a phone — two entry points
+     to the same panel, one of them with a thumb-hostile position, is worse than one */
+  .orders-page .orders-search-row .orders-filter-toggle { display: none; }
+  .orders-page { padding-bottom: 92px; }
+  .orders-fab { display: inline-flex; position: fixed; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 60; align-items: center; gap: 6px; min-height: 44px; padding: 0 15px; border: 1px solid var(--ad-line); border-radius: 999px; background: var(--ad-card); color: var(--ad-text); font: inherit; font-size: 12.5px; font-weight: 650; box-shadow: 0 8px 24px #0f172a24; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .orders-fab.has-filters { border-color: var(--ad-accent); color: var(--ad-accent); background: var(--ad-accent-soft); }
+  .orders-fab:active { transform: scale(.97); }
+  .orders-fab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--ad-accent); color: #fff; font-size: 10.5px; font-weight: 700; }
+  .orders-sheet-scrim { position: fixed; inset: 0; z-index: 94; background: rgba(15,17,21,.45); }
+  .orders-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 95; display: flex; flex-direction: column; max-height: 82vh; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--ad-card); box-shadow: 0 -12px 40px #0f172a33; animation: orders-sheet-in .22s cubic-bezier(.22,.8,.22,1); }
+  .orders-sheet header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--ad-line-soft); }
+  .orders-sheet header h2 { margin: 0; font-size: 15px; }
+  .orders-sheet-body { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 12px 0; }
+  .orders-sheet-body label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--ad-sub); }
+  .orders-sheet-body .abtn { width: 100%; min-height: 42px; font-size: 13px; }
+  .orders-sheet-actions { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid var(--ad-line-soft); }
+  .orders-sheet-actions .abtn { flex: 1; min-height: 44px; }
+  /* the sheet owns the screen — the dock would otherwise float above it */
+  .orders-sheet-actions .abtn.primary { font-weight: 700; }
+}
+@keyframes orders-sheet-in { from { transform: translateY(14px); opacity: .6; } to { transform: translateY(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .orders-sheet { animation: none; } }
 /* pager under the order list — the list used to stop dead at 200 rows */
 .orders-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0 4px; font-size: 12px; color: var(--ad-sub); }
 .orders-pager .abtn[disabled] { opacity: .45; cursor: not-allowed; }

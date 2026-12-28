@@ -3928,6 +3928,59 @@ html.theme-transition *::after {
 .combo-chip em { font-style: normal; opacity: .85; font-weight: 500; }
 .combo-hint { width: 100%; font-size: 12.5px; color: var(--ok); font-weight: 600; }
 .combo-hint.done { opacity: .8; }
+
+/* ---- multi-pack switch (1-pack / 3-pack + one slot per item) ---- */
+.pack-block { margin: 12px 0 2px; }
+.pack-switch { display: flex; flex-wrap: wrap; gap: 8px; }
+.pack-opt {
+  flex: 1 1 0; min-width: 104px; min-height: 46px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 1px; padding: 7px 10px; border: 1.5px solid var(--line);
+  border-radius: 12px; background: var(--card); color: inherit; cursor: pointer; line-height: 1.2;
+  -webkit-tap-highlight-color: transparent; transition: border-color .15s, background .15s;
+}
+.pack-opt b { font-size: 13.5px; font-weight: 700; }
+.pack-opt span { font-size: 12px; opacity: .75; }
+.pack-opt em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--ok); }
+.pack-opt.active { border-color: var(--text); background: color-mix(in srgb, var(--text) 4%, var(--card)); }
+.pack-opt.active em { color: var(--ok); }
+.pack-opt:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.pack-fill { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pack-slots { display: flex; flex-direction: column; gap: 6px; }
+.pack-slot { display: flex; align-items: center; gap: 8px; }
+.pack-slot-n {
+  flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center;
+  justify-content: center; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--text) 7%, var(--card));
+}
+.pack-slot select {
+  flex: 1 1 auto; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--card); font: inherit; font-size: 13.5px; color: inherit;
+}
+.pack-slot-name { font-size: 13.5px; opacity: .8; }
+.pack-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13px; }
+.pack-sum b { font-size: 15px; }
+.pack-free { font-size: 12.5px; font-weight: 600; opacity: .75; }
+.pack-free.on { color: var(--ok); opacity: 1; }
+.pack-note { flex: 1 1 100%; font-size: 12.5px; font-weight: 600; color: var(--danger); }
+
+/* ---- cross-product offer ("any 2 items → ৳200 off", settings → combo.deptTiers) ---- */
+.dept-nudge {
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 22px; border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ok) 7%, var(--bg)); color: var(--ok); font-size: 12.5px; font-weight: 600; line-height: 1.4;
+}
+.dept-nudge b { font-weight: 800; }
+.dept-nudge .dept-bar { display: block; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--ok) 20%, var(--bg)); overflow: hidden; }
+.dept-nudge .dept-bar i { display: block; height: 100%; border-radius: 999px; background: var(--ok); transition: width .25s ease; }
+.dept-note {
+  margin: 8px 0 6px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; line-height: 1.45;
+  background: color-mix(in srgb, var(--ok) 8%, var(--bg)); color: var(--ok);
+}
+.dept-offer {
+  display: flex; flex-direction: column; gap: 2px; margin: 10px 0 2px; padding: 9px 11px; font-size: 12.5px; line-height: 1.45;
+  border: 1px dashed color-mix(in srgb, var(--ok) 45%, var(--line)); border-radius: 10px;
+  background: color-mix(in srgb, var(--ok) 6%, var(--bg));
+}
+.dept-offer b { color: var(--ok); }
+.dept-offer-next { color: var(--ok); font-weight: 600; }
 /* hero overlay fade on/off (Settings → Homepage → heroOverlay) */
 .hero-overlay.no-fade { background: none !important; }
 .gift-progress { margin: 10px 0 2px; font-size: 12.5px; color: var(--ok); font-weight: 600; }

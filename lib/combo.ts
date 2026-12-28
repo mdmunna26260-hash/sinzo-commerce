@@ -159,6 +159,20 @@ export function normalizeDeptTiers(raw: unknown): DeptTier[] {
   return [...seen.entries()].map(([qty, discount]) => ({ qty, discount })).sort((a, b) => a.qty - b.qty).slice(0, 10);
 }
 
+/* What the shopper should know BEFORE checkout: which cross-product tier is live right now and
+   how many more items unlock the next one. Pure, so the cart drawer, the cart page and the
+   product page all describe the same offer as the order that gets charged. */
+export type DeptProgress = { units: number; applied: number; next: { qty: number; discount: number } | null; need: number };
+
+export function deptProgress(totalComboUnits: number, tiers: unknown): DeptProgress {
+  const list = normalizeDeptTiers(tiers);
+  const units = Math.max(0, Math.floor(Number(totalComboUnits) || 0));
+  const applied = deptDiscount(units, list);
+  // the next step is the first tier that is both further away AND actually worth more
+  const next = list.find((t) => t.qty > units && t.discount > applied) || null;
+  return { units, applied, next, need: next ? next.qty - units : 0 };
+}
+
 export function deptDiscount(totalComboUnits: number, tiers: unknown): number {
   let best = 0;
   for (const t of normalizeDeptTiers(tiers)) {

@@ -473,8 +473,23 @@ export default function ProductsClient({ initial, categories, initialCreate = fa
                       </div>
                     ))}
                     <button type="button" className="abtn" onClick={() => setEdit({ ...edit, comboTiers: [...(edit.comboTiers || []), { qty: "", total: "" }] })}>+ Add tier</button>
+                    {/* the two packs shops actually run — a tier per row, so 2-pack and 3-pack live together */}
+                    {[2, 3].map((packQty) => {
+                      const exists = (edit.comboTiers || []).some((t: any) => Number(t.qty) === packQty);
+                      return (
+                        <button key={packQty} type="button" className="abtn" style={{ marginLeft: 6 }} disabled={exists}
+                          onClick={() => setEdit({ ...edit, comboTiers: [...(edit.comboTiers || []), { qty: String(packQty), total: "" }] })}>
+                          + {packQty}-pack
+                        </button>
+                      );
+                    })}
                     <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
                       Udahoron: price 900 hole — 2 ta = 1600 (save 200), 3 ta = 2300 (save 400). 1 ta te kono discount nei.
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
+                      Product page e ei tier gulo <b>1-pack / 3-pack switch</b> hoye dekhabe: customer protita item er color/size
+                      select kore ek tap e pura pack cart e dite parbe. Tier ta base price er cheye shosta na hole switch e dekhabe na
+                      (kharap tier = kono offer na, dame kono poriborton na).
                     </div>
                   </div>
                 )}

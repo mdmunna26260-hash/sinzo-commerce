@@ -7,12 +7,13 @@ import EstimatedDelivery from "@/components/estimated-delivery";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCart, trackEvent, toast } from "@/components/store";
+import { getCfg, useCart, trackEvent, toast } from "@/components/store";
 import { imgSrc, imgSrcSet, PDP_WIDTHS, PDP_SIZES, PDP_SRC_WIDTH, THUMB_WIDTHS } from "@/components/parts";
 import { warmImage, warmWhenIdle } from "@/components/img-warm";
 import { trackRecentlyViewed } from "@/components/recently-viewed";
 import MobileGallery from "@/components/mobile-gallery";
-import { normalizeComboOffers } from "@/lib/combo";
+import { deptProgress, normalizeComboOffers } from "@/lib/combo";
+import { defaultPackSlots, isVariantAvailable, packOptions, packPayTotal, packPlan, variantLabel, type PackOption } from "@/lib/packs";
 import { notifyHeroMounted } from "@/components/view-transition";
 // LiveWatching import removed — live views OFF per user request
 import SoldCount from "@/components/sold-count";
@@ -231,6 +232,9 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
   const [size, setSize] = useState<string | null>(initialVariant?.size || null);
   const [color, setColor] = useState<string | null>(initialVariant?.color || null);
   const [qty, setQty] = useState(1);
+  // multi-pack: the combo tier the shopper is filling ("3-pack"), and one variant per slot
+  const [packQty, setPackQty] = useState(1);
+  const [slots, setSlots] = useState<(number | null)[]>([]);
   const [chart, setChart] = useState(false);
   const [sizeGuide, setSizeGuide] = useState(false);
   const [buying, setBuying] = useState(false);
@@ -314,8 +318,42 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
     const next = comboTiers[0];
     return { done: false, text: `Ar ${next.qty - qty} ta kinle ৳${next.save.toLocaleString("en-IN")} save hobe` };
   })();
+
+  /* ---- multi-pack ("1-pack / 3-pack") ------------------------------------------------
+     The tiers above are priced by lib/combo.ts and re-priced by the server at checkout; this
+     block is the SELECTION half — one slot per unit, each slot a colour/size variant, added in
+     one tap. `packPayTotal` mirrors what the cart will charge (min of variant sum and tier
+     total), so the button can never promise a price checkout will not honour. */
+  const packs = packOptions(product.price, product.comboEligible ? product.comboOffers : null);
+  const pack: PackOption = packs.find((option) => option.qty === packQty) || packs[0] || { qty: 1, total: price, unit: price, save: 0, label: "1-pack" };
+  const slotIds = pack.qty > 1 ? slots : [];
+  const plan = pack.qty > 1 ? packPlan(slotIds, pack, product.variants, { preorder, productStock: product.stock }) : null;
+  const packPay = packPayTotal(slotIds, pack, product.variants, product.price);
+  const payNow = pack.qty > 1 ? packPay.pay : price * qty;
+  const choosePack = (option: PackOption) => {
+    setPackQty(option.qty);
+    setQty(1);
+    setSlots(option.qty > 1 ? defaultPackSlots(option.qty, product.variants, activeVariant?.id ?? null, preorder) : []);
+  };
+  /* Cross-product offer ("any 2 items → ৳200 off"): the tiers live in Settings → Combo, apply to
+     every combo-department product, and are charged by buildCheckoutItems. Reading them here is
+     what turns a rule nobody sees into a reason to add one more item. */
+  const [deptTiers, setDeptTiers] = useState<{ qty: number; discount: number }[]>([]);
+  useEffect(() => {
+    const cfg = getCfg();
+    const tiers = cfg?.combo?.enabled === false ? [] : cfg?.combo?.deptTiers;
+    setDeptTiers(Array.isArray(tiers) ? tiers : []);
+  }, []);
+  const setSlot = (index: number, variantId: number) =>
+    setSlots((current) => {
+      const next = Array.from({ length: pack.qty }, (_, i) => current[i] ?? null);
+      next[index] = variantId;
+      return next;
+    });
   // free-gift progress: cart er eligible subtotal + ei product er price vs lowest tier
   const { lines } = useCart();
+  const deptUnits = lines.reduce((sum: number, l: any) => sum + (l.comboEligible ? l.qty || 1 : 0), 0);
+  const dept = deptProgress(deptUnits, deptTiers);
   const [giftRule, setGiftRule] = useState<any>(null);
   useEffect(() => { fetch("/api/gift-rule").then((r) => r.json()).then(setGiftRule).catch(() => {}); }, []);
   const giftProgress = (() => {
@@ -330,6 +368,18 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
     const pct = Math.min(100, Math.round((cartEligible / tier.amount) * 100));
     const remaining = Math.max(0, Math.ceil(tier.amount - cartEligible));
     return { pct, remaining, amount: tier.amount, unlocked: cartEligible >= tier.amount, freeQty: tier.freeQty };
+  })();
+  /* Free-delivery nudge for the pack: the threshold is the shop's own `freeAt`, and the cart's
+     current value is measured the same way checkout measures it — so "ei pack e free delivery"
+     is only shown when adding this pack actually crosses the line. */
+  const freeNote = (() => {
+    const threshold = Number(policies?.freeAt || 0);
+    if (!(threshold > 0) || payNow <= 0) return null;
+    const inCart = lines.reduce((sum: number, l: any) => sum + (l.qty || 1) * l.price, 0);
+    const need = threshold - inCart;
+    if (need <= 0) return { free: true, text: "Free delivery ✓" };
+    if (payNow >= need) return { free: true, text: "Ei pack e free delivery ✓" };
+    return { free: false, text: `Ar ৳${Math.ceil(need - payNow).toLocaleString("en-IN")} lagbe free delivery er jonno` };
   })();
   const preDateStr = preorderDate ? new Date(preorderDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "soon";
 
@@ -377,10 +427,34 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
     preorder: !!preorder, comboOffers: product.comboOffers ?? null, comboEligible: !!product.comboEligible,
     outsideDeliveryFee: (product as any).outsideDeliveryFee ?? null,
   });
+  // one cart line for one pack slot — same shape as line(), but the variant decides price/size/color
+  const lineFor = (variantId: number | null) => {
+    const variant = product.variants.find((v) => v.id === variantId) || null;
+    if (!variant) return { ...line(), qty: 1 };
+    return {
+      productId: product.id, variantId: variant.id, slug: product.slug, title: product.title,
+      image: product.images[0]?.url, price: variant.price ?? product.price, qty: 1,
+      size: variant.size || undefined, color: variant.color || undefined,
+      stock: Math.min(variant.stock, product.stock) || 99,
+      preorder: !!preorder, comboOffers: product.comboOffers ?? null, comboEligible: !!product.comboEligible,
+      outsideDeliveryFee: (product as any).outsideDeliveryFee ?? null,
+    };
+  };
+  // a multi-pack is N lines (the cart merges identical variants) — all or nothing
+  const addPack = () => {
+    if (!plan) return false;
+    if (!plan.ok) { toast(plan.reason || "Pack er item gulo select korun"); return false; }
+    for (const entry of plan.lines) add(lineFor(entry.variantId), entry.qty);
+    return true;
+  };
   const addLine = () => {
     if (adding || buying) return; // no duplicate adds
     setAdding(true);
-    add(line(), qty);
+    if (pack.qty > 1) {
+      if (!addPack()) { setAdding(false); return; }
+    } else {
+      add(line(), qty);
+    }
     openCart?.();
     setTimeout(() => setAdding(false), 450); // brief confirmation state
   };
@@ -388,6 +462,12 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
 
   const buyNow = () => {
     if (buying || adding) return;
+    if (pack.qty > 1) {
+      if (!addPack()) return;
+      setBuying(true);
+      router.push("/checkout");
+      return;
+    }
     setBuying(true);
     add(line(), qty);
     router.push("/checkout");
@@ -476,16 +556,90 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
             <b>৳{price.toLocaleString("en-IN")}</b>
             {product.comparePrice && product.comparePrice > price && (<><s>৳{product.comparePrice.toLocaleString("en-IN")}</s><span className="off">{off}% OFF</span></>)}
           </div>
-          {/* Quantity combo offers: "2 ta ৳1,600 (save ৳200)" — tiers from product.comboOffers */}
-          {comboTiers.length > 0 && (
-            <div className="combo-offers" role="list">
-              {comboHint && <span className={"combo-hint" + (comboHint.done ? " done" : "")}>{comboHint.text}</span>}
-              {comboTiers.map((t) => (
-                <span key={t.qty} className="combo-chip" role="listitem">
-                  {t.qty} ta ৳{t.total.toLocaleString("en-IN")}
-                  {t.save > 0 && <em>save ৳{t.save.toLocaleString("en-IN")}</em>}
+          {/* Pack offers: the combo tiers from product.comboOffers are now a SWITCH the shopper
+              can act on — 1-pack, or a 3-pack they fill with three colours and add in one tap.
+              Tiers that are not cheaper are dropped by packOptions(), so this row never shows a
+              "deal" that costs more than buying the same quantity one by one. */}
+          {packs.length > 1 && (
+            <div className="pack-block">
+              <div className="pack-switch" role="radiogroup" aria-label="Pack size">
+                {packs.map((option) => (
+                  <button
+                    key={option.qty}
+                    type="button"
+                    role="radio"
+                    aria-checked={option.qty === pack.qty}
+                    aria-label={`${option.label} — ৳${option.total.toLocaleString("en-IN")}`}
+                    className={"pack-opt" + (option.qty === pack.qty ? " active" : "")}
+                    onClick={() => choosePack(option)}
+                  >
+                    <b>{option.label}</b>
+                    <span>{option.qty > 1 ? `৳${Math.round(option.unit).toLocaleString("en-IN")} each` : `৳${option.total.toLocaleString("en-IN")}`}</span>
+                    {option.save > 0 && <em>save ৳${option.save.toLocaleString("en-IN")}</em>}
+                  </button>
+                ))}
+              </div>
+              {pack.qty > 1 && (
+                <div className="pack-fill">
+                  <div className="pack-slots">
+                    {Array.from({ length: pack.qty }, (_, index) => {
+                      const chosen = product.variants.find((v) => v.id === slots[index]) || null;
+                      return (
+                        <label className="pack-slot" key={index}>
+                          <span className="pack-slot-n" aria-hidden>{index + 1}</span>
+                          {product.variants.length ? (
+                            <select
+                              value={slots[index] ?? ""}
+                              aria-label={`Item ${index + 1} — colour and size`}
+                              onChange={(e) => setSlot(index, Number(e.target.value))}
+                            >
+                              {slots[index] == null && <option value="" disabled>Select</option>}
+                              {product.variants.map((v) => {
+                                const available = isVariantAvailable(v, preorder);
+                                return (
+                                  <option key={v.id} value={v.id} disabled={!available}>
+                                    {variantLabel(v)}{available ? "" : " — sold out"}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          ) : <span className="pack-slot-name">{chosen ? variantLabel(chosen) : product.title}</span>}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <div className="pack-sum">
+                    <span>
+                      <b>৳{packPay.pay.toLocaleString("en-IN")}</b> total
+                      {packPay.save > 0 && <> · save ৳{packPay.save.toLocaleString("en-IN")}</>}
+                    </span>
+                    {freeNote && <span className={"pack-free" + (freeNote.free ? " on" : "")}>{freeNote.text}</span>}
+                    {plan && !plan.ok && <span className="pack-note">{plan.reason}</span>}
+                  </div>
+                </div>
+              )}
+              {pack.qty === 1 && comboHint && (
+                <span className={"combo-hint" + (comboHint.done ? " done" : "")}>
+                  {comboTiers.length
+                    ? comboTiers.map((t) => `${t.qty}-pack e ৳${t.save.toLocaleString("en-IN")} save`).join(" · ")
+                    : comboHint.text}
                 </span>
-              ))}
+              )}
+            </div>
+          )}
+          {/* cross-product offer: "any 2 items → ৳200 off" applies across combo products, so it
+              is only advertised on a product that is actually in the programme */}
+          {product.comboEligible && deptTiers.length > 0 && (
+            <div className="dept-offer">
+              <span>
+                <b>Mix &amp; match</b> — {deptTiers.map((t) => `any ${t.qty} items ৳${t.discount.toLocaleString("en-IN")} off`).join(" · ")}
+              </span>
+              {dept.next && (
+                <span className="dept-offer-next">
+                  Ar {dept.need} ta item nile ৳{dept.next.discount.toLocaleString("en-IN")} off
+                  {dept.applied > 0 ? ` (ekhon ৳${dept.applied.toLocaleString("en-IN")} off cholche)` : ""}
+                </span>
+              )}
             </div>
           )}
           {giftProgress && (
@@ -592,18 +746,21 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
 
           <div className="pdp-actions">
             <div className="pdp-buy-row">
-              <div className="qty" role="group" aria-label="Quantity">
-                <button type="button" onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Decrease quantity">−</button>
-                <span>{qty}</span>
-                <button type="button" onClick={() => setQty(Math.min(qty + 1, preorder ? 99 : (avail || 1)))} aria-label="Increase quantity">+</button>
-              </div>
+              {/* a multi-pack owns the quantity, so the stepper steps aside instead of fighting it */}
+              {packs.length <= 1 && (
+                <div className="qty" role="group" aria-label="Quantity">
+                  <button type="button" onClick={() => setQty(Math.max(1, qty - 1))} aria-label="Decrease quantity">−</button>
+                  <span>{qty}</span>
+                  <button type="button" onClick={() => setQty(Math.min(qty + 1, preorder ? 99 : (avail || 1)))} aria-label="Increase quantity">+</button>
+                </div>
+              )}
               <button ref={addButtonRef} className="btn pdp-add" disabled={(avail <= 0 && !preorder) || adding} aria-busy={adding || undefined} onClick={addLine}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.6 7.6h11L13.7 18.6a1.7 1.7 0 0 1-1.7 1.5H6.3a1.7 1.7 0 0 1-1.7-1.5z"/><path d="M6.7 7.6V6.1a3.6 3.6 0 0 1 7.2 0v1.5"/><path d="M19.7 2.8v4.4M17.5 5h4.4"/></svg>
-                {adding && <span className="spinner" aria-hidden="true" />}<span style={adding ? { marginLeft: 8 } : undefined}>{adding ? "Adding…" : preorder ? "Pre-order" : "Add to cart"}</span>
+                {adding && <span className="spinner" aria-hidden="true" />}<span style={adding ? { marginLeft: 8 } : undefined}>{adding ? "Adding…" : pack.qty > 1 ? `Add ${pack.qty} to cart · ৳${packPay.pay.toLocaleString("en-IN")}` : preorder ? "Pre-order" : "Add to cart"}</span>
               </button>
             </div>
             <button className="btn pdp-buy" disabled={(avail <= 0 && !preorder) || buying} aria-busy={buying || undefined} onClick={buyNow}>
-              {buying && <span className="spinner" aria-hidden="true" />}<span style={buying ? { marginLeft: 8 } : undefined}>{buying ? "Processing…" : "Buy it now"}</span>
+              {buying && <span className="spinner" aria-hidden="true" />}<span style={buying ? { marginLeft: 8 } : undefined}>{buying ? "Processing…" : pack.qty > 1 ? `Buy now · ৳${packPay.pay.toLocaleString("en-IN")}` : "Buy it now"}</span>
             </button>
           </div>
 
@@ -615,14 +772,14 @@ export default function ProductPageClient({ product, sizeChartHtml, sizeChartIma
         <div className="pdp-sticky-add" role="region" aria-label="Quick add to cart">
           <div className="pdp-sticky-info">
             <span className="pdp-sticky-title">{product.title}</span>
-            <div className="pdp-sticky-price"><b>৳{price.toLocaleString("en-IN")}</b>{qty > 1 && <span> × {qty}</span>}</div>
+            <div className="pdp-sticky-price"><b>৳{(pack.qty > 1 ? packPay.pay : price).toLocaleString("en-IN")}</b>{pack.qty > 1 ? <span> × {pack.qty}</span> : qty > 1 && <span> × {qty}</span>}</div>
           </div>
           {sizes.length > 0 && <label className="pdp-sticky-size"><span className="sr-only">Size</span><select aria-label="Change size" value={size || ""} onChange={(e) => { setSize(e.target.value); setQty(1); }}>
             {!size && <option value="" disabled>Size</option>}
             {sizes.map((s) => <option key={s} value={s} disabled={!product.variants.some((v) => v.size === s && (!color || v.color === color) && (preorder || (v.stock > 0 && product.stock > 0)))}>Size {s}{!sizeStock[s] ? " — Sold out" : ""}</option>)}
           </select></label>}
           <button type="button" className="btn pdp-sticky-button" disabled={(avail <= 0 && !preorder) || adding || buying} aria-busy={adding || undefined} onClick={addLine}>
-            {adding ? "Adding…" : (avail <= 0 && !preorder) ? "Sold out" : preorder ? "Pre-order" : "Add to cart"}
+            {adding ? "Adding…" : (avail <= 0 && !preorder) ? "Sold out" : pack.qty > 1 ? `Add ${pack.qty}` : preorder ? "Pre-order" : "Add to cart"}
           </button>
         </div>
       )}

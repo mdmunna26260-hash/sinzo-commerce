@@ -586,7 +586,12 @@ export default function OrderDetailClient({ initial, nav }: { initial: Order; na
                   <button className="abtn sm" onClick={() => put({ adminNote: note }, "Note saved ✓")} disabled={busy}>Save note</button>
                   <span style={{ fontSize: 11.5, color: "var(--muted)", display: "inline-flex", alignItems: "center", gap: 5 }} title="Steadfast consignment">
                     {o.courierConsignmentId
-                      ? <>🚚 <span>{o.courierName || "Steadfast"}</span> <b>{o.courierConsignmentId}</b> <span className="pill SHIPPED">{o.courierStatus || "in review"}</span></>
+                      ? <>🚚 <span>{o.courierName || "Steadfast"}</span>{" "}
+                          <button type="button" className="cid-copy" onClick={() => copy("Consignment ID (" + o.courierConsignmentId + ")", String(o.courierConsignmentId))} title={"Copy consignment ID " + o.courierConsignmentId} aria-label={"Copy consignment ID " + o.courierConsignmentId}>
+                            <b>{o.courierConsignmentId}</b>
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                          </button>{" "}
+                          <span className="pill SHIPPED">{o.courierStatus || "in review"}</span></>
                       : <>🚚 not sent</>}
                   </span>
                 </div>
