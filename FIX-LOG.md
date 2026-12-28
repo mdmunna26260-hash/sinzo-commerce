@@ -1492,3 +1492,67 @@ toward the offer while a non-combo line does not. Unit **501/501**, touch-audit 
 rules: the drawer nudge comes from `deptProgress`, counts only `comboEligible` lines, names the
 next amount and count, the cart page reads the same public config, the product page gates on
 `comboEligible`, and admin keeps one-tap rows). Typecheck unchanged.
+
+## 30 · Fraud check + mail: 4 gaps closed — port 465, a real test button, MAIL logs, and tests (2026-12-26)
+
+Four things were audited and then fixed. All four were code-level gaps, not settings mistakes.
+
+### 1. Gmail on port 465 could not send at all
+
+`lib/notify.ts` and `lib/campaign.ts` both read `secure` straight from the settings row. Gmail's
+implicit-TLS port is 465, which *requires* `secure: true`; with `secure: false` nodemailer opens
+plaintext on 465 and the handshake dies. Port 587 needs `secure: false` in exactly the same way.
+So the transport now decides from the port and keeps `cfg.secure: true` as an opt-in override:
+
+```ts
+const port = Number(cfg.port) || 587;
+secure: port === 465 || cfg.secure === true
+```
+
+587 and 465 both work now, whatever the saved row says. `lib/campaign.ts` uses the same rule in
+`transportFor()` so campaign blasts do not quietly fail where transactional mail succeeds.
+
+### 2. "SMTP save hoyeche" was untestable
+
+`lib/mailer.ts` grew `sendTestMail(to)`: it runs `transport.verify()` **first** and only then sends,
+returning `{ ok, transport, stage, error }`. That split matters — a wrong Gmail app password fails at
+`verify`, which is a different fix from a message that verifies but bounces.
+
+Exposed as `POST /api/admin/notifications/test-mail` with `{ to }`, gated by `requirePerm("settings")`,
+rate-limited per address (5 / 60s), and the recipient is regex-validated. Settings → Notifications →
+SMTP card has an inline "Send test email" input + button, with a hint to check Admin → Logs on failure.
+
+### 3. Mail failures were invisible
+
+Admin → Logs → **MAIL** now receives:
+
+- `SMTP send failed` — ERROR, with host, port, secure flag and the real nodemailer error
+- `Order confirmation email skipped — SMTP not configured` / `…status email skipped…` — WARN, with
+  the order code, so a customer "I got no email" ticket is answerable in one screen
+- `SMTP test email sent` / verify + send failures from the new button
+
+`lib/mailer.ts` logs through a local `logMail()` helper that dynamically imports `@/lib/logs`, so the
+password-reset tests that run without a Prisma client keep working.
+
+### 4. `lib/risk.ts` had zero tests
+
+`tests/fraud-risk.test.cjs` — 8 tests against an in-memory db mock: velocity IP auto-blacklist,
+phone velocity, the 1h phone cap, cancel/return counts, `new-phone`, PHONE/IP/ADDRESS blacklist hits,
+and CRITICAL ⇒ blockable. Writing them surfaced one real bug: a shared or local-network IP used to
+carry the flag `blacklisted-ip (ignored: shared/local ip)`, and any `startsWith("blacklisted")` check
+therefore treated a harmless VPS/office IP as a real blacklist hit. It is now
+`ip-blacklist-ignored: shared/local ip` and is never CRITICAL; a real public IP hit is still
+`blacklisted-ip` → CRITICAL.
+
+`tests/mail-smtp.test.cjs` — 7 tests with a fake nodemailer covering the port→secure rule on both
+587 and 465, the `cfg.secure: true` override, and `sendTestMail` reporting `stage: "verify"` versus
+`stage: "send"`.
+
+### Verification
+
+Unit **516/516**, touch-audit **78/0**, typecheck unchanged (the ~30 `@prisma/client` errors are
+pre-existing and come from the sandbox never running `prisma generate`).
+
+Real delivery still cannot be proven from here — SMTP is not reachable from the build sandbox. On the
+live server: save SMTP, click **Send test email**, and if it fails open **Admin → Logs → MAIL**. A
+`stage: "verify"` error with `535-5.7.8` means the Gmail app password is wrong, not the port.

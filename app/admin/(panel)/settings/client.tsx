@@ -59,6 +59,41 @@ function TestNotifBtn() {
   );
 }
 
+/* SMTP test: sends ONE real email through the SAVED settings (verify → send) and says which
+   stage failed. Without this the only way to know whether Gmail works was to place a test
+   order and wait for a mail that might never come. */
+function TestEmailBtn({ fallback }: { fallback: string }) {
+  const [to, setTo] = useState("");
+  const [state, setState] = useState<{ busy: boolean; msg: string; ok: boolean }>({ busy: false, msg: "", ok: false });
+  const lock = useRef(false);
+  const test = async () => {
+    if (lock.current) return;
+    const address = (to.trim() || fallback || "").trim();
+    if (!address) { setState({ busy: false, msg: "Kothay pathabo? Email address din.", ok: false }); return; }
+    setState({ busy: true, msg: "SMTP login verify hocche…", ok: false });
+    lock.current = true;
+    try {
+      const r = await afetch("/api/admin/notifications/test-mail", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: address }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (j.ok) setState({ busy: false, msg: "✓ Sent to " + (j.to || address) + " — inbox ar spam duitai check korun", ok: true });
+      else if (j.transport === false || j.configured === false) setState({ busy: false, msg: "⚠ " + (j.error || "SMTP configure kora nei"), ok: false });
+      else if (j.stage === "verify") setState({ busy: false, msg: "✗ SMTP login fail (host/port/app password): " + (j.error || ""), ok: false });
+      else setState({ busy: false, msg: "✗ Send fail: " + (j.error || "unknown"), ok: false });
+    } catch { setState({ busy: false, msg: "Network error — test confirm hoy ni.", ok: false }); }
+    finally { lock.current = false; }
+  };
+  return (
+    <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <input value={to} onChange={(e) => setTo(e.target.value)} placeholder={fallback || "you@gmail.com"}
+        autoCapitalize="none" style={{ maxWidth: 240 }} aria-label="Test email recipient" />
+      <button type="button" className="abtn" onClick={test} disabled={state.busy}>{state.busy ? "Sending…" : "Send test email"}</button>
+      {state.msg && <span style={{ fontSize: 12.5, color: state.ok ? "var(--ok)" : "var(--danger)" }}>{state.msg}</span>}
+    </span>
+  );
+}
+
 function TestSmsBtn() {
   const [state, setState] = useState<{ busy: boolean; msg: string; ok: boolean }>({ busy: false, msg: "", ok: false });
   const [phone, setPhone] = useState("");
@@ -698,7 +733,15 @@ export default function SettingsClient({ groups, user, userCount, hasCourier, co
             <div className="af"><label>SMTP Password / App password</label><input type="password" value={g.notifications?.smtp?.pass || ""} onChange={(e) => setG({ ...g, notifications: { ...g.notifications, smtp: { ...g.notifications?.smtp, pass: e.target.value } } })} /></div>
             <div className="af full"><label>From address</label><input value={g.notifications?.smtp?.from || ""} onChange={(e) => setG({ ...g, notifications: { ...g.notifications, smtp: { ...g.notifications?.smtp, from: e.target.value } } })} placeholder="store@example.com" /></div>
             <div className="full" style={{ fontSize: 12, color: "var(--muted)" }}>
-              Gmail hole: 2FA on kore <b>App Password</b> nin (account.google.com/apppasswords). Configure korle admin alert + customer order-confirmation email dutoi jabe.
+              Gmail hole: 2FA on kore <b>App Password</b> nin (account.google.com/apppasswords). Port <b>587</b> (ba 465 — duitai ekhon kaj kore).
+              Configure korle admin alert + customer order-confirmation email dutoi jabe.
+            </div>
+            <div className="full" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12.5, color: "var(--muted)" }}>Test (saved settings diye — age Save korun):</span>
+              <TestEmailBtn fallback={g.notifications?.notifyEmail || g.notifications?.smtp?.user || ""} />
+            </div>
+            <div className="full" style={{ fontSize: 12, color: "var(--muted)" }}>
+              Fail hole <b>Admin → Logs → MAIL</b> filter e karon dekhabe (host, port, exact SMTP error).
             </div>
             <div className="full"><button className="abtn primary" onClick={() => save("notifications", g.notifications)} disabled={busy}>Save Notifications</button></div>
           </div></div>
