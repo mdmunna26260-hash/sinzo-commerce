@@ -175,7 +175,11 @@ export async function POST(req: Request) {
     const total = order.total;
     // Meta and TikTok remain independent and run in parallel. Reused checkout
     // requests retry Meta only, without sending a second TikTok Purchase.
-    const metaPromise = sendOrderPurchase(order.id, { ip, userAgent: req.headers.get("user-agent") || undefined, url: req.headers.get("referer") || undefined, existingOnly: result.reused })
+    /* The host decides whether this Purchase may reach the pixel at all: a checkout taken on
+       localhost or on a preview deployment is a real order here and must not become a
+       conversion in the live dataset (lib/meta-guard.ts). */
+    const reqHost = req.headers.get("x-forwarded-host") || req.headers.get("host") || "";
+    const metaPromise = sendOrderPurchase(order.id, { ip, userAgent: req.headers.get("user-agent") || undefined, url: req.headers.get("referer") || undefined, host: reqHost, existingOnly: result.reused })
       .catch(() => { console.error("[checkout] Meta Purchase dispatch unavailable"); });
     const tiktokPromise = result.reused ? Promise.resolve() : sendTikTokEvent({
       event: "Purchase", eventId: purchaseEventId || `srv_purchase_${order.id}`,

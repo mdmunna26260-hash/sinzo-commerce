@@ -1681,3 +1681,57 @@ answers `ENOENT` at run time, on the server, days later.
   class of "works here, missing there" bug.
 
 Unit **528/528**, touch-audit **84/0**.
+
+## 32 · "Ads Manager shows more purchases than the website" — the half the server can prove (2026-12-26)
+
+First the code answer, because it rules the usual suspects out: **one order sends exactly one Meta
+Purchase.** The browser pixel (`app/order/success/tracker.tsx`) and the server CAPI
+(`sendOrderPurchase` → `sendCapi`) both use the **order code** as `event_id`, so Meta dedupes them
+into one. `/track` sends no conversion, an admin status change sends none, and
+`POST /api/track/event` refuses `Purchase` outright. A refresh cannot refire the pixel —
+`sessionStorage` plus the stripped `eid` — and even if it did, the identical id would be deduped.
+
+So the extra number comes from outside that path. Two of those causes are now measurable in the
+panel, and one of them is now impossible.
+
+### Closed: a test checkout cannot become a live conversion any more
+
+`lib/meta-guard.ts` (new) decides whether a request may reach the Meta pixel at all:
+
+- blocked: `localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`, `host.docker.internal`, `app` (compose
+  service), `*.local|.localhost|.internal|.test|.invalid|.lan`, and real private IPv4 ranges —
+  plus **anything** when `VERCEL_ENV=preview`
+- never blocked: a custom domain, a public IP, a `*.vercel.app` **production** host
+
+`sendOrderPurchase()` checks it *before* the delivery claim, logs
+`skipped: non-production host (…) — Meta Purchase not sent` as a `trackingEvent` row and returns
+`{ skipped: true, reason }`. `app/api/checkout/route.ts` passes the request host. The thank-you page
+computes the same reason from its own host and hands `pixelBlocked` to `PurchaseTracker`, which then
+suppresses the pixel half — necessary, because a blocked server send leaves no delivery row, and the
+page would otherwise fall back to the legacy `eid` and fire the very event the server just refused.
+
+A dotted-IPv4-only check matters here: `10.example.com` is a real domain, not a private address
+(`tests/meta-purchase-guard.test.cjs` covers that, and a real visitor still sending exactly one
+Purchase keyed by the order code).
+
+### Sharper: the panel now separates "we sent too much" from "someone else sent it"
+
+Admin → Tracking → Ads vs Site:
+
+- **Blocked (test host)** card — how many sends the server refused in this range, with the host in
+  the log row. A test checkout is now visible there and nowhere else.
+- Warns when a **Meta Test Event Code** is set, because every Purchase is then routed to Test Events
+  and is not counted in Ads Manager at all — the number being compared is not the live one.
+
+### The remaining causes, each with a check (docs/ads-vs-site-purchases.md)
+
+1. Another deployment/site selling into the same pixel → `event_source_url` host in Events Manager
+2. A GTM Meta Purchase tag using `event_id` instead of `meta_event_id` → open the container
+3. Test Event Code set → clear it
+4. The "Send Test Event" button without a code → unmatched ids in the panel
+5. Legacy orders (pixel used `eid`, server used the code) → "pixel-only ids" in the panel
+6. Meta's own attribution: ad time zone, cancelled orders still counted
+
+Unit **533/533** (5 new: host classification incl. the `10.example.com` trap, the preview-deployment
+case, a blocked send touching no claim and calling no CAPI, a real visitor still sending one
+Purchase, and the wiring of guard → checkout/success page/tracker/panel), touch-audit **84/0**.

@@ -6,6 +6,7 @@ import { adminWorkflowHref } from "@/lib/admin-workflow";
 import { deployChannel } from "@/lib/deploy-channel";
 import { dhakaDayStart, dhakaDateKey, shiftDateKey, STORE_TIME_ZONE } from "@/lib/dhaka-time";
 import { reconcileMetaPurchases } from "@/lib/meta-reconcile";
+import { getSettings, envFallback } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Ads vs Site" };
@@ -27,7 +28,7 @@ export default async function ReconcilePage(props: { searchParams: Promise<any> 
   const dayKeys = Array.from({ length: days }, (_, i) => shiftDateKey(startKey, i));
   const ownChannel = deployChannel();
 
-  const [orders, events] = await Promise.all([
+  const [orders, events, settings] = await Promise.all([
     db.order.findMany({
       where: { createdAt: { gte: start } },
       select: { code: true, channel: true, status: true, createdAt: true },
@@ -38,10 +39,16 @@ export default async function ReconcilePage(props: { searchParams: Promise<any> 
        rows are what the pixel used, which is how a dedup mismatch becomes visible. */
     db.trackingEvent.findMany({
       where: { name: "Purchase", createdAt: { gte: start } },
-      select: { eventId: true, source: true, ok: true, createdAt: true },
+      select: { eventId: true, source: true, ok: true, error: true, createdAt: true },
       orderBy: { id: "desc" },
     }),
+    getSettings(),
   ]);
+  const integrations = (envFallback(settings) as any).integrations || {};
+  /* Sends the server refused on purpose (localhost / preview deployment, lib/meta-guard.ts).
+     They are logged, not silent — a test checkout must be visible here and nowhere else. */
+  const skippedSend = events.filter((e) => e.source === "capi" && !e.ok && (e.error || "").startsWith("skipped:"));
+  const testEventCode = String(integrations.metaTestEventCode || "").trim();
 
   const report = reconcileMetaPurchases({
     orders,
@@ -97,6 +104,20 @@ export default async function ReconcilePage(props: { searchParams: Promise<any> 
       body: "Meta keeps a purchase it has already counted; cancelling here does not remove it from Ads Manager. That difference is expected, not a bug.",
     });
   }
+  if (skippedSend.length > 0) {
+    findings.push({
+      tone: "info",
+      title: `${skippedSend.length} Purchase${skippedSend.length === 1 ? "" : "s"} were blocked because the order came from a test host`,
+      body: "localhost and Vercel preview deployments are refused on purpose (lib/meta-guard.ts) so a test checkout cannot become a conversion in the live dataset. Meta never received these; the orders still exist here. If one of them was a REAL customer, check the host in the log below.",
+    });
+  }
+  if (testEventCode) {
+    findings.push({
+      tone: "warn",
+      title: "A Meta Test Event Code is set — every Purchase is being sent as a TEST event",
+      body: `With test_event_code = “${testEventCode}”, Meta routes these events to Test Events and does not count them in Ads Manager. Real purchases stay uncounted until the code is cleared in Settings → Tracking → Meta.`,
+    });
+  }
   findings.push({
     tone: "info",
     title: `Dates: this table uses ${STORE_TIME_ZONE}`,
@@ -133,6 +154,7 @@ export default async function ReconcilePage(props: { searchParams: Promise<any> 
         {card(`From “${ownChannel}”`, totals.ownChannel, "this deployment")}
         {card("Other deployment", totals.otherChannel, otherChannel ? `“${otherChannel.channel}” — also counted by Meta` : "none in range", otherChannel ? "warn" : undefined)}
         {card("Purchases sent to Meta", totals.purchaseEvents, `${totals.matchedEvents} matched an order · ${totals.orphanEvents} unmatched`, totals.orphanEvents ? "warn" : "ok")}
+        {card("Blocked (test host)", skippedSend.length, skippedSend.length ? "localhost / preview — never reached Meta" : "none — every send was a live visit", skippedSend.length ? "warn" : undefined)}
       </div>
 
       <div className="adm-cols" style={{ display: "grid", gridTemplateColumns: "1.1fr .9fr", gap: 16, alignItems: "start" }}>
