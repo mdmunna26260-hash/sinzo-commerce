@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import SmartImg from "@/components/smart-img";
 import { useRailSwipe } from "@/components/swipe-rail";
 import { imgSrc } from "@/components/img-src";
@@ -23,21 +23,36 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
   const [manualPause, setManualPause] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [visible, setVisible] = useState(true);
+  const [progress, setProgress] = useState(0); // 0..1 autoplay progress of the current slide
   const indexRef = useRef(0);
   const pauseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   indexRef.current = index;
 
-  const goTo = (next: number, behavior: ScrollBehavior = reducedMotion ? "auto" : "smooth") => {
-    const railElement = rail.node.current;
+  const bounded = (next: number) => Math.min(slides.length - 1, Math.max(0, next));
+
+  const railEl = useRef<HTMLDivElement | null>(null);
+
+  const goTo = useCallback((next: number, behavior: ScrollBehavior = reducedMotion ? "auto" : "smooth") => {
+    const railElement = railEl.current;
     if (!railElement || !slides.length) return;
-    const bounded = Math.min(slides.length - 1, Math.max(0, next));
-    railElement.scrollTo({ left: bounded * railElement.clientWidth, behavior });
-    setIndex(bounded);
-  };
+    const target = bounded(next);
+    railElement.scrollTo({ left: target * railElement.clientWidth, behavior });
+    setIndex(target);
+    setProgress(0);
+  }, [slides.length, reducedMotion]);
+
   const rail = useRailSwipe({ pages: () => slides.length, goTo });
+  /* Both the gesture machine (rail.ref) and the scroll helpers need the same element.
+     A stable callback ref wires both — calling the inner callback ref directly from an
+     inline function would rebuild every render and re-attach the gesture listeners. */
+  const setRail = useCallback((el: HTMLDivElement | null) => {
+    rail.ref(el);
+    railEl.current = el;
+  }, [rail.ref]);
 
   const pauseAfterInteraction = () => {
     setManualPause(true);
+    setProgress(0);
     if (pauseTimer.current) clearTimeout(pauseTimer.current);
     pauseTimer.current = setTimeout(() => setManualPause(false), 12_000);
   };
@@ -57,13 +72,34 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
     };
   }, []);
 
+  // Autoplay: advance slides, plus a smooth progress bar that fills across each slide.
   useEffect(() => {
     if (slides.length < 2 || hovered || focused || manualPause || reducedMotion || !visible) return;
-    const timer = window.setTimeout(() => goTo((indexRef.current + 1) % slides.length), intervalMs);
-    return () => window.clearTimeout(timer);
+    const start = Date.now();
+    let raf = 0;
+    const tick = () => {
+      const elapsed = Date.now() - start;
+      setProgress(Math.min(1, elapsed / intervalMs));
+      if (elapsed >= intervalMs) {
+        goTo((indexRef.current + 1) % slides.length);
+        return;
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
     // goTo intentionally reads the current rail and motion preference.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, slides.length, hovered, focused, manualPause, reducedMotion, visible, intervalMs]);
+
+  // Keyboard navigation on the hero (arrows + home/end) for desktop users.
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (!slides.length) return;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") { event.preventDefault(); goTo(indexRef.current + 1); }
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") { event.preventDefault(); goTo(indexRef.current - 1); }
+    else if (event.key === "Home") { event.preventDefault(); goTo(0); }
+    else if (event.key === "End") { event.preventDefault(); goTo(slides.length - 1); }
+  };
 
   if (!slides.length) return null;
 
@@ -77,10 +113,11 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
       onFocusCapture={() => setFocused(true)}
       onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}
       onTouchStart={pauseAfterInteraction}
+      onKeyDown={onKeyDown}
     >
       <div
         className="hero-rail"
-        ref={rail.ref}
+        ref={setRail}
         onClickCapture={rail.capture.onClickCapture}
         onScroll={() => {
           const element = rail.node.current;
@@ -132,10 +169,28 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
         })}
       </div>
 
-      {/* no arrows, no dots — the hero is a pure swipe rail: horizontal swipe/drag
-          (touch or touchpad) turns slides via native scroll-snap; the count stays as
-          the only position indicator */}
-      {slides.length > 1 && <div className="hero-count" aria-hidden="true"><b>{String(index + 1).padStart(2, "0")}</b><span />{String(slides.length).padStart(2, "0")}</div>}
+      {/* slide dots with an integrated autoplay progress line: click to jump,
+          the active dot's track fills over the current slide's interval */}
+      {slides.length > 1 && (
+        <div className="hero-dots-wrap">
+          <div className="hero-dots" role="tablist" aria-label="Hero slides">
+            {slides.map((slide, i) => (
+              <button
+                key={slide.id}
+                type="button"
+                role="tab"
+                aria-selected={i === index}
+                aria-label={`Go to slide ${i + 1}`}
+                className={"hero-dot" + (i === index ? " is-active" : "")}
+                onClick={() => goTo(i)}
+              >
+                <span className="hero-dot-fill" style={i === index ? { transform: `scaleX(${progress})` } : undefined} />
+              </button>
+            ))}
+          </div>
+          <div className="hero-count" aria-hidden="true"><b>{String(index + 1).padStart(2, "0")}</b><span />{String(slides.length).padStart(2, "0")}</div>
+        </div>
+      )}
     </section>
   );
 }

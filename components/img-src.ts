@@ -10,6 +10,10 @@ export function imgSrc(url: string | undefined | null, w: number): string {
   const m = url.match(MEDIA_RE);
   if (m) return `/api/media/${m[2]}/${variantKey(w)}${m[3] || ""}`;
   if (/\/uploads\/seed\/[^?]*\.jpg/i.test(url)) return url.replace(/\.jpg(\?.*)?$/i, `-${w}.webp$1`);
+  /* /hero/*.jpg — the homepage hero banners ship as static originals plus pre-generated
+     WebP variants (public/hero/x-{w}.webp), so phones fetch a ~600-800px file instead
+     of the full-size banner (big LCP win, same pattern as the seed images). */
+  if (/\/hero\/[^?]*\.jpg/i.test(url)) return url.replace(/\.jpg(\?.*)?$/i, `-${w}.webp$1`);
   return url;
 }
 export function imgSrcSet(url: string | undefined | null, ws: number[]): string | undefined {
@@ -18,6 +22,9 @@ export function imgSrcSet(url: string | undefined | null, ws: number[]): string 
   if (m) return ws.map((w) => `/api/media/${m[2]}/${variantKey(w)}${m[3] || ""} ${w}w`).join(", ");
   if (/\/uploads\/seed\/[^?]*\.jpg/i.test(url)) {
     // .jpg(?query)? → -{w}.webp(?query) — the buster rides along on every candidate
+    return ws.map((w) => `${url.replace(/\.jpg(\?.*)?$/i, `-${w}.webp$1`)} ${w}w`).join(", ");
+  }
+  if (/\/hero\/[^?]*\.jpg/i.test(url)) {
     return ws.map((w) => `${url.replace(/\.jpg(\?.*)?$/i, `-${w}.webp$1`)} ${w}w`).join(", ");
   }
   return undefined;
