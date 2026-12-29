@@ -1,5 +1,3 @@
-import PurchaseTracker from "./tracker";
-import { metaPurchaseEventId } from "@/lib/meta-purchase-identity";
 import SuccessReceipt from "./receipt";
 import { getSuccessOrder } from "@/lib/success-order";
 import { getSettings } from "@/lib/settings";
@@ -12,8 +10,13 @@ export const metadata = {
   referrer: "no-referrer" as const,
 };
 
+/* The browser Purchase fires on the checkout page the moment the server confirms
+   the order, under the order code — the same event_id as the server CAPI Purchase,
+   so Meta dedupes them into one. This page deliberately does not fire it again:
+   a second tracker here (under a checkout-minted id) is how one sale used to
+   reach Meta twice and get counted twice. */
 export default async function SuccessPage(props: {
-  searchParams: Promise<{ code?: string; ph?: string; eid?: string; total?: string; ids?: string; num?: string }>;
+  searchParams: Promise<{ code?: string; ph?: string }>;
 }) {
   const query = await props.searchParams;
   // Prices, items and payment/status labels come from the verified order, never URL totals.
@@ -21,12 +24,5 @@ export default async function SuccessPage(props: {
   const settings = await getSettings();
   const support = settings.store?.whatsapp;
   const supportHref = support ? waLink(String(support)) : undefined;
-  const eid = typeof query.eid === "string" && /^[a-zA-Z0-9_.:-]{1,160}$/.test(query.eid) ? query.eid : "";
-  // Preserve old IDs for legacy orders, but never mistake a failed DB read for
-  // a legacy order: that could send a different ID from the CAPI event.
-  const metaEventId = order && eid ? await metaPurchaseEventId(order.id, order.code, eid) : null;
-  return <>
-    {order && eid && <PurchaseTracker eid={eid} orderId={order.code} metaEventId={metaEventId} total={order.total} items={order.items.filter((item) => item.productId != null).map((item) => ({ id: String(item.productId), quantity: item.qty, item_price: item.price }))} num={order.items.reduce((sum, item) => sum + item.qty, 0)} phone={order.phone} email={order.email || undefined} name={order.name} />}
-    <SuccessReceipt order={order} supportHref={supportHref} />
-  </>;
+  return <SuccessReceipt order={order} supportHref={supportHref} />;
 }

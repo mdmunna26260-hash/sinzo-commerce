@@ -355,8 +355,8 @@ export default function CheckoutPage() {
     if (!validate()) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     orderInFlight.current = true; captureRequest.current?.abort(); setBusy(true);
     trackEvent("AddPaymentInfo", { value: total, currency: "BDT" });
-    // Purchase does NOT fire here — it fires on the thank-you page after the
-    // order is actually created (accurate conversion + Meta dedup via shared event_id).
+    // Purchase fires below, only after the server confirms the committed order,
+    // with the order code as the shared Meta event_id (see the r.ok branch).
     const eventId = purchaseEvent.current || (purchaseEvent.current = newEventId());
     try {
       const r = await fetch("/api/checkout", {
@@ -374,9 +374,25 @@ export default function CheckoutPage() {
       const j = await r.json();
       if (r.ok) {
         clearCaptureKey(); clear();
-        const ids = [...new Set(lines.map((l) => String(l.productId)))].join(",");
-        const num = lines.reduce((s, l) => s + l.qty, 0);
-        router.push(`/order/success?code=${j.code}&total=${j.total}&eid=${encodeURIComponent(eventId)}&ids=${ids}&num=${num}&ph=${encodeURIComponent(normalizeBDPhone(form.phone))}`);
+        // Fire the browser Purchase only now that the server has confirmed the
+        // committed order. Its Meta event_id is the order code — the same id the
+        // server CAPI Purchase used — so Meta dedupes the pair into one purchase.
+        // TikTok keeps the checkout-minted eventId, as before. A reused checkout
+        // (retry/recovery of an already-counted order) must not fire again: the
+        // server copy is already the counted one.
+        if (!j.reused) {
+          setTrackingPhone(normalizeBDPhone(form.phone));
+          if (form.email) setTrackingEmail(form.email);
+          if (form.name) setTrackingName(form.name);
+          trackEvent("Purchase", {
+            value: Number(j.total), currency: "BDT", order_id: String(j.code || ""),
+            content_type: "product",
+            content_ids: Array.isArray(j.contentIds) ? j.contentIds : [],
+            contents: Array.isArray(j.contents) ? j.contents : [],
+            num_items: Number(j.numItems) || 0,
+          }, { eventId, metaEventId: String(j.code || "") || undefined });
+        }
+        router.push(`/order/success?code=${j.code}&ph=${encodeURIComponent(normalizeBDPhone(form.phone))}`);
       } else {
         toast(j.error || "Could not place order");
         if (j.errors) setErrors(j.errors);

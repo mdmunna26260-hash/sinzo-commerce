@@ -202,7 +202,12 @@ export async function POST(req: Request) {
       `👤 ${name} (${cleanPhone})\n💰 ৳${Math.round(total).toLocaleString("en-IN")} · ${paymentMethod}${paymentMethod !== "COD" ? " · TrxID: " + trxId : ""}\n📍 ${area === "INSIDE_DHAKA" ? "Inside Dhaka" : "Outside Dhaka"}\n📦 ${orderItems.reduce((a, i) => a + i.qty, 0)} item(s)${appliedCode ? `\n🎟 ${appliedCode}` : ""}${risk.level !== "LOW" ? `\n⚠ Risk: ${risk.level}` : ""}`,
       code).catch(() => {});
 
-    return NextResponse.json({ ok: true, code, total, risk: risk.level });
+    // Server-verified contents for the browser Purchase fired on the checkout page:
+    // same items/prices the CAPI event used, never cart-localStorage values.
+    const contents = orderItems.filter((i) => i.productId != null).map((i) => ({ id: String(i.productId), quantity: i.qty, item_price: i.price }));
+    return NextResponse.json({ ok: true, code, total, risk: risk.level,
+      contentIds: contents.map((c) => c.id), contents,
+      numItems: orderItems.reduce((n, i) => n + i.qty, 0) });
   } catch (e: any) {
     if (e instanceof CheckoutValidationError || e instanceof CouponValidationError) {
       return NextResponse.json({ error: e.message }, { status: e instanceof RecoveryError ? e.status : 400 });

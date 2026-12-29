@@ -1492,3 +1492,31 @@ toward the offer while a non-combo line does not. Unit **501/501**, touch-audit 
 rules: the drawer nudge comes from `deptProgress`, counts only `comboEligible` lines, names the
 next amount and count, the cart page reads the same public config, the product page gates on
 `comboEligible`, and admin keeps one-tap rows). Typecheck unchanged.
+
+---
+
+## 2026-12-29 · Purchase dedup: checkout-page fire with shared order-code ID (Trending model)
+
+**Root cause of "Meta counts more purchases than orders".** The browser pixel Purchase
+fired on the success page under a checkout-minted `eid`; the server CAPI Purchase
+(checkout route) used the order code. Different dedup keys → Meta counted two purchases
+per sale. An identity resolver (Dec 23) papered over it by looking the delivery row up
+at success-page render, with a legacy-eid fallback — fragile, and deploy lag on the VPS
+meant the old code kept running for days.
+
+**Fix.** Adopt the proven Trending pattern, adapted to keep Sinzo's richer match data:
+- Browser Purchase now fires on the checkout page immediately after the server confirms
+  the committed order (`r.ok && !j.reused`), with `metaEventId` = the server-returned
+  order code — the same id the CAPI event used.
+- The checkout response also returns server-verified `contentIds`/`contents`/`numItems`
+  so the browser event carries DB values, not cart/localStorage state.
+- The success page no longer fires Purchase at all (`app/order/success/tracker.tsx` and
+  `lib/meta-purchase-identity.ts` deleted).
+- Unchanged: server CAPI via `sendOrderPurchase` (order-code id, lease idempotency,
+  receipt check, fbp/fbc match data), TikTok keeps using the checkout-minted
+  `purchaseEventId`, and `/api/track/event` still never forwards Purchase.
+
+**Verification.** `tests/checkout-capi.test.cjs` rewritten for the new flow; a behavioural
+test in `tests/purchase-tracking-guards.test.cjs` executes the real `placeOrder` and
+asserts exactly one Purchase with the order-code ID and no re-fire on a reused checkout.
+Unit **502/502**. Typecheck unchanged (one pre-existing error in the admin collections route).

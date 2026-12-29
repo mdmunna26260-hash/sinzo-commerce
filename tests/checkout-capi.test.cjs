@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const source = fs.readFileSync('app/api/checkout/route.ts', 'utf8');
 const track = fs.readFileSync('app/api/track/event/route.ts', 'utf8');
-const tracker = fs.readFileSync('app/order/success/tracker.tsx', 'utf8');
+const checkout = fs.readFileSync('app/checkout/page.tsx', 'utf8');
 const store = fs.readFileSync('components/store.tsx', 'utf8');
 
 test('Meta Purchase is dispatched after an order is committed, independent of TikTok', () => {
@@ -14,21 +14,25 @@ test('Meta Purchase is dispatched after an order is committed, independent of Ti
   assert.ok(source.indexOf('if (result.reused) return') > source.indexOf('sendOrderPurchase'));
 });
 
-test('Meta browser event uses verified order code; TikTok retains the existing event ID', () => {
-  assert.match(tracker, /eventId: eid, metaEventId: metaEventId \|\| undefined, skipMeta: !metaEventId/);
+test('browser Purchase fires from checkout with the shared order-code ID; TikTok retains the checkout event ID', () => {
+  // Fired only after the server confirms the committed order, never on a reused checkout.
+  assert.match(checkout, /if \(!j\.reused\) \{[\s\S]*?trackEvent\("Purchase", \{/);
+  assert.match(checkout, /metaEventId: String\(j\.code \|\| ""\) \|\| undefined/);
+  assert.match(checkout, /order_id: String\(j\.code \|\| ""\)/);
+  assert.match(checkout, /eventId, metaEventId:/);
   assert.match(store, /eventID: opts\?\.metaEventId \|\| eventId/);
-  assert.match(tracker, /order_id: orderId/);
   assert.match(track, /SERVER_EVENTS\.includes\(name\) && name !== "Purchase"/);
   assert.match(track, /sendTikTokEvent\(\{/);
 });
 
-test('legacy orders keep their old pixel ID and read failures do not invent a new ID', async () => {
-  const { loader } = require('./load-ts.cjs');
-  const load = (findUnique) => loader({ './db': { db: { metaPurchaseDelivery: { findUnique } } } })('lib/meta-purchase-identity.ts').metaPurchaseEventId;
-  assert.equal(await load(async () => ({ orderId: 1 }))(1, 'ORD-1001', 'old-eid'), 'ORD-1001');
-  assert.equal(await load(async () => null)(1, 'ORD-1001', 'old-eid'), 'old-eid');
-  assert.equal(await load(async () => { throw new Error('DB unavailable'); })(1, 'ORD-1001', 'old-eid'), null);
+test('success page no longer fires Purchase (no tracker, no identity resolver)', () => {
   const page = fs.readFileSync('app/order/success/page.tsx', 'utf8');
-  assert.match(page, /metaPurchaseEventId\(order.id, order.code, eid\)/);
-  assert.match(tracker, /skipMeta: !metaEventId/);
+  assert.doesNotMatch(page, /PurchaseTracker|metaPurchaseEventId/);
+  assert.equal(fs.existsSync('app/order/success/tracker.tsx'), false);
+  assert.equal(fs.existsSync('lib/meta-purchase-identity.ts'), false);
+});
+
+test('checkout response carries server-verified contents for the browser Purchase', () => {
+  assert.match(source, /contentIds: contents\.map\(\(c\) => c\.id\)/);
+  assert.match(source, /numItems: orderItems\.reduce/);
 });

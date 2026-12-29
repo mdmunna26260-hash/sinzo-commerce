@@ -56,20 +56,39 @@ test('Purchase direct Meta ID, GTM identity and suppressed path preserve other e
   assert.equal(h.pushes[1].meta_purchase_suppressed, true);
 });
 
-test('same order with a different retry eid is not re-fired in the same browser session', () => {
-  const storage = new Map(); const events = [];
-  const mocks = { react: { useEffect: f => f() },
-    '@/components/store': { trackEvent: (...args) => events.push(args), setTrackingPhone: () => {} } };
-  const module = { exports: {} };
-  const source = ts.transpileModule(fs.readFileSync('app/order/success/tracker.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  const sandbox = { URL, sessionStorage: { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v) }, window: { location: { href: 'https://store.test/order/success?eid=foo' }, history: { replaceState() {} } } };
-  vm.createContext(sandbox);
-  vm.runInContext('(function(require,module,exports){' + source + '\n})', sandbox)(id => mocks[id] || require(id), module, module.exports);
-  const props = { orderId: 'ORD-1001', metaEventId: 'ORD-1001', total: 100, items: [], num: 1 };
-  module.exports.default({ ...props, eid: 'first' }); module.exports.default({ ...props, eid: 'retry' });
-  assert.equal(events.length, 1); assert.equal(events[0][2].metaEventId, 'ORD-1001');
-  module.exports.default({ ...props, orderId: 'ORD-1002', metaEventId: null, eid: 'third' });
-  assert.equal(events.length, 2); assert.equal(events[1][2].skipMeta, true);
+test('checkout fires browser Purchase once with the server order code; reused checkout does not re-fire', async () => {
+  const src = fs.readFileSync('app/checkout/page.tsx', 'utf8');
+  const start = src.indexOf('  const placeOrder = async () => {');
+  const end = src.indexOf('\n  };', start);
+  const fn = src.slice(start, end + 5).replace('  const placeOrder = ', '').replace(/;$/, '');
+  const fired = [];
+  const sandbox = {
+    busy: false, cbusy: false, orderInFlight: { current: false }, recoveryStage: 'idle', payment: 'COD',
+    validate: () => true, captureRequest: { current: null }, setBusy: () => {}, total: 2100,
+    trackEvent: (name, data, opts) => fired.push({ name, data, opts }),
+    purchaseEvent: { current: null }, newEventId: () => 'checkout-eid',
+    getCaptureKey: () => 'a'.repeat(64), clearCaptureKey: () => {},
+    form: { name: 'Test Buyer', phone: '01712345678', email: 't@example.com', address: 'House 1, Road 1, Dhaka' },
+    normalizeBDPhone: x => x, trxId: '', senderNumber: '', applied: null,
+    captureAttribution: () => ({}), lines: [{ productId: 62, variantId: 356, qty: 1 }],
+    setTrackingPhone: () => {}, setTrackingEmail: () => {}, setTrackingName: () => {},
+    toast: () => {}, clear: () => {}, router: { push: () => {} },
+    fetch: async () => ({ ok: true, json: async () => ({ ok: true, code: 'ORD-1001', total: 2100, contentIds: ['62'], contents: [{ id: '62', quantity: 1, item_price: 2100 }], numItems: 1 }) }),
+  };
+  const place = vm.runInNewContext('(' + fn + ')', sandbox);
+  await place();
+  const buys = fired.filter(f => f.name === 'Purchase');
+  assert.equal(buys.length, 1);
+  assert.equal(buys[0].opts.eventId, 'checkout-eid');
+  assert.equal(buys[0].opts.metaEventId, 'ORD-1001');
+  assert.equal(buys[0].data.order_id, 'ORD-1001');
+  assert.equal(buys[0].data.value, 2100);
+  assert.deepEqual(buys[0].data.content_ids, ['62']);
+  // reused (retry/recovery of an already-counted order) must not fire again
+  sandbox.fetch = async () => ({ ok: true, json: async () => ({ ok: true, code: 'ORD-1001', total: 2100, reused: true }) });
+  sandbox.orderInFlight.current = false;
+  await place();
+  assert.equal(fired.filter(f => f.name === 'Purchase').length, 1);
 });
 
 test('checkout uses synchronous in-flight guard before the network request', () => {
