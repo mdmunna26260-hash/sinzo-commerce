@@ -180,12 +180,15 @@ async function HomeContent() {
     mobileImage: vb(slide.mobileImage) || slide.mobileImage,
   }));
   const sectionCfg = mergeHomeSections(s.homeSections);
+  // Show every product in each enabled shelf (no artificial 6/8-card cap): the merchant
+  // adds products to a collection and they all appear here. The collection query above
+  // already caps at 24 per collection, so this just lifts the shelf display limit.
   const shelves = selectHomeShelves(sectionCfg, {
     featured: featuredProducts,
     "featured-pants": cp(pantsCol),
     bestsellers: cp(bestSellers),
     discounts: discountCandidates,
-  });
+  }, 24);
   const featuredShelf = shelves.featured || [];
   const pantsShelf = shelves["featured-pants"] || [];
   const bestSellerShelf = shelves.bestsellers || [];
