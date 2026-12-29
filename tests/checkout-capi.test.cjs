@@ -15,7 +15,8 @@ test('Meta Purchase is dispatched after an order is committed, independent of Ti
 });
 
 test('Meta browser event uses verified order code; TikTok retains the existing event ID', () => {
-  assert.match(tracker, /eventId: eid, metaEventId: metaEventId \|\| undefined, skipMeta: !metaEventId/);
+  // the pixel copy is suppressed when the server refused to send (localhost / preview), too
+  assert.match(tracker, /eventId: eid, metaEventId: metaEventId \|\| undefined, skipMeta: pixelBlocked \|\| !metaEventId/);
   assert.match(store, /eventID: opts\?\.metaEventId \|\| eventId/);
   assert.match(tracker, /order_id: orderId/);
   assert.match(track, /SERVER_EVENTS\.includes\(name\) && name !== "Purchase"/);
@@ -30,5 +31,5 @@ test('legacy orders keep their old pixel ID and read failures do not invent a ne
   assert.equal(await load(async () => { throw new Error('DB unavailable'); })(1, 'ORD-1001', 'old-eid'), null);
   const page = fs.readFileSync('app/order/success/page.tsx', 'utf8');
   assert.match(page, /metaPurchaseEventId\(order.id, order.code, eid\)/);
-  assert.match(tracker, /skipMeta: !metaEventId/);
+  assert.match(tracker, /skipMeta: pixelBlocked \|\| !metaEventId/);
 });

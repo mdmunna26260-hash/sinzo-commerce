@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { getSettings, envFallback } from "./settings";
+import { logApp } from "./logs";
 const emailText = (value: string) => value.replace(/[&<>"\']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
 /* Notification abstraction (PDF §38): in-app center (always) + Telegram + SMTP email.
@@ -32,10 +33,14 @@ function fromHeader(cfg: any, s?: any): string {
 }
 
 async function sendMail(cfg: any, to: string, subject: string, html: string, text?: string, s?: any): Promise<boolean> {
+  const port = Number(cfg.port) || 587;
   try {
     const nodemailer = await import("nodemailer");
+    /* 465 is implicit TLS and 587 is STARTTLS — the transport has to match the PORT, not a
+       hidden `secure` flag the admin UI never exposed. A Gmail account on 465 used to fail
+       here with "wrong version number" and nothing anywhere said why. */
     const transport = nodemailer.createTransport({
-      host: cfg.host, port: Number(cfg.port) || 587, secure: !!cfg.secure,
+      host: cfg.host, port, secure: port === 465 || cfg.secure === true,
       auth: { user: cfg.user, pass: cfg.pass },
     });
     await transport.sendMail({
@@ -51,7 +56,15 @@ async function sendMail(cfg: any, to: string, subject: string, html: string, tex
       },
     });
     return true;
-  } catch { return false; }
+  } catch (e: any) {
+    /* Silent by design until now: the caller does `.catch(() => {})`, so a wrong app password
+       looked exactly like a customer who never gave an email. Now it lands in Admin → Logs
+       under the MAIL filter. logApp never throws and never blocks the order. */
+    await logApp("ERROR", "MAIL", `SMTP send failed: ${subject}`, {
+      to, host: cfg.host, port, secure: port === 465 || cfg.secure === true, error: String(e?.message || e),
+    });
+    return false;
+  }
 }
 
 function emailHtml(title: string, body: string, storeName = "SINZO"): string {
@@ -114,7 +127,10 @@ export async function emailCustomerOrder(to: string, name: string, order: { code
   try {
     const s = envFallback(await getSettings());
     const n = s.notifications || {};
-    if (!n.smtp?.host || !n.smtp?.user || !n.smtp?.pass) return { configured: false };
+    if (!n.smtp?.host || !n.smtp?.user || !n.smtp?.pass) {
+      if (to) await logApp("WARN", "MAIL", "Order confirmation email skipped — SMTP not configured", { to, order: order.code });
+      return { configured: false };
+    }
     const rows = order.items.map((i) => `<tr><td style="padding:6px 0">${emailText(i.title)} × ${i.qty}</td><td style="text-align:right">৳${Math.round(i.price * i.qty).toLocaleString("en-IN")}</td></tr>`).join("");
     const url = storeUrl(s);
     const html = emailHtml(
@@ -141,7 +157,10 @@ export async function emailCustomerStatus(
   try {
     const s = envFallback(await getSettings());
     const n = s.notifications || {};
-    if (!n.smtp?.host || !n.smtp?.user || !n.smtp?.pass) return { configured: false };
+    if (!n.smtp?.host || !n.smtp?.user || !n.smtp?.pass) {
+      if (to) await logApp("WARN", "MAIL", "Order status email skipped — SMTP not configured", { to, order: order.code, kind });
+      return { configured: false };
+    }
     if (!to) return { configured: true, ok: false, skipped: "no email" };
     const url = storeUrl(s);
     const courier = order.courierName || "Steadfast";

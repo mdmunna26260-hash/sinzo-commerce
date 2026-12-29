@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { AbandonedCheckout } from "@prisma/client";
 import { encodeSessionPayload, decodeSessionPayload, SESSION_SECRET } from "./session-token";
+import { isCronRequest } from "./cron-auth";
 
 export const RECOVERY_LINK_TTL = 7 * 24 * 60 * 60 * 1000;
 export const RECOVERY_DELAY = 45 * 60 * 1000;
@@ -35,13 +36,10 @@ export function recoveryUrl(base: string, token: string): string {
   url.hash = "recover=" + encodeURIComponent(token);
   return url.toString();
 }
+/* Kept as a named export because the recovery endpoint and its tests import it; the rule
+   itself is shared with every other scheduler entry point (courier sync included). */
 export function isRecoveryCron(req: Request): boolean {
-  const secret = process.env.CRON_SECRET || "";
-  if (secret.length < 32 || /change.?me|your.?secret|placeholder/i.test(secret)) return false;
-  const token = /^Bearer ([^\s]+)$/i.exec(req.headers.get("authorization") || "")?.[1];
-  if (!token || token.length > 512) return false;
-  const digest = (s: string) => new TextEncoder().encode(crypto.createHash("sha256").update(s).digest("hex"));
-  return crypto.timingSafeEqual(digest(token), digest(secret));
+  return isCronRequest(req);
 }
 export function recipientKeys(phone: string, email: string): string[] {
   return ["phone:" + phone, "email:" + email.toLowerCase()].map(s => "security.recovery.recipient." + crypto.createHash("sha256").update(s).digest("hex")).sort();

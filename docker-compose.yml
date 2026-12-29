@@ -82,6 +82,35 @@ services:
       - "traefik.http.middlewares.sinzo-ratelimit.ratelimit.burst=500"
       - "traefik.http.middlewares.sinzo-ratelimit.ratelimit.period=1s"
 
+  # ── Steadfast courier status sync (optional, docs/courier-tracking.md) ─────
+  # Asks /api/cron/courier-sync every 10 minutes: delivered → DELIVERED (stock minus),
+  # return-received → RETURNED (stock back), and the stored status the emails and reports
+  # read stays current. Without it the site still shows live status on every /track visit —
+  # only the automatic writes lag behind until an admin presses a button.
+  #
+  #   docker compose --profile courier up -d --build
+  #
+  # It is NOT started by a plain `up` (profile), so a missing CRON_SECRET can never put a
+  # restarting container next to the shop. The app publishes no host port, so this talks to
+  # it over the compose network (http://app:3000) — a host cron hitting 127.0.0.1:3000 would
+  # not reach it.
+  courier:
+    build: .
+    profiles: ["courier"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?set in .env}
+      COURIER_SYNC_API_URL: http://app:3000/api/cron/courier-sync
+      COURIER_SYNC_MINUTES: ${COURIER_SYNC_MINUTES:-10}
+      NODE_OPTIONS: --max-old-space-size=128
+    command: ["node", "scripts/courier-worker.js"]
+    deploy:
+      resources:
+        limits: { memory: 128M }
+
 volumes:
   pgdata:
   uploads:

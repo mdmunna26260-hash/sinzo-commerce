@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { db } from "./db";
 import { sendCapi } from "./capi";
+import { metaPixelBlockMessage, metaPixelBlockReason } from "./meta-guard";
 
 /** Keep attribution URLs useful without sending query strings, fragments or credentials. */
 export function safePurchaseSourceUrl(value?: string): string | undefined {
@@ -15,7 +16,18 @@ export function safePurchaseSourceUrl(value?: string): string | undefined {
 /* One lease per order across app instances. Failures can retry on a checkout retry;
    no background worker exists. A timeout after Meta accepted a request is ambiguous,
    so a later retry uses the identical event ID and relies on Meta deduplication. */
-export async function sendOrderPurchase(orderId: number, context: { ip?: string; userAgent?: string; url?: string; existingOnly?: boolean } = {}) {
+export async function sendOrderPurchase(orderId: number, context: { ip?: string; userAgent?: string; url?: string; host?: string; existingOnly?: boolean } = {}) {
+  /* A checkout completed on localhost or on a preview deployment is a real order in this
+     database but must never become a conversion in the live dataset: Meta keeps it, Ads
+     Manager counts it, and no order here can explain the number. Skip BEFORE the delivery
+     claim, so nothing is marked as "already sent" by a test run. */
+  const blocked = metaPixelBlockReason({ host: context.host, vercelEnv: process.env.VERCEL_ENV });
+  if (blocked) {
+    const message = metaPixelBlockMessage(blocked, context.host);
+    await db.trackingEvent.create({ data: { name: "Purchase", eventId: null, source: "capi", payload: JSON.stringify({ skipped: blocked, host: context.host || null }), ok: false, error: message } }).catch(() => {});
+    console.info(`[meta-purchase] order ${orderId}: ${message}`);
+    return { ok: false, skipped: true, reason: blocked };
+  }
   const token = crypto.randomUUID();
   const now = new Date();
   // Never backfill legacy orders on a reused checkout: they may already have been sent

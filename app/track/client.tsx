@@ -5,6 +5,10 @@ import { imgSrc, imgSrcSet } from "@/components/img-src";
 
 const TONE: Record<string, string> = { ok: "var(--ok)", warn: "#9a7b1e", bad: "var(--danger)", info: "var(--text)" };
 const STEPS = ["PENDING", "CONFIRMED", "PROCESSING", "PACKED", "SHIPPED", "DELIVERED"];
+/* The courier's own four steps. The order stepper below tracks OUR pipeline (confirmed →
+   packed → shipped); this one tracks the PARCEL (booked → picked up → in transit →
+   delivered), which is the question "where's my parcel?" actually asks. */
+const PHASES = ["Booked", "Picked up", "In transit", "Delivered"];
 // Same BDT formatting the account panel uses, so a number never reads differently in two places.
 const money = (n: number) => "৳" + Math.round(n).toLocaleString("en-IN");
 const dayMonthYear = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -30,6 +34,27 @@ const ago = (v?: string | null) => {
   if (s < 86400) return Math.round(s / 3600) + " h ago";
   return dayMonthYear(d.toISOString());
 };
+
+/* Courier progress, straight from Steadfast's current status. When the courier says
+   something we cannot place on the line ("unknown", a new status), the rail is simply not
+   drawn — a wrong dot is worse than no dot. */
+function PhaseRail({ phase }: { phase: any }) {
+  if (phase === "returning") return <div className="trk-phase-note">Parcel is on its way back to the shop.</div>;
+  if (phase === "cancelled") return <div className="trk-phase-note bad">Courier cancelled this parcel.</div>;
+  if (typeof phase !== "number" || phase < 0) return null;
+  const at = Math.min(phase, PHASES.length - 1);
+  return (
+    <div className="trk-rail" role="group" aria-label={"Courier progress: " + PHASES[at]}>
+      {PHASES.map((label, i) => (
+        <div className="trk-rail-step" key={label}>
+          <span className={"trk-rail-dot" + (i <= at ? " done" : "")} aria-hidden="true" />
+          {i < PHASES.length - 1 && <span className={"trk-rail-line" + (i < at ? " done" : "")} aria-hidden="true" />}
+          <span className={"trk-rail-label" + (i <= at ? " done" : "")}>{label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function TrackClient() {
   const sp = useSearchParams();
@@ -142,7 +167,16 @@ export default function TrackClient() {
                 )}
               </div>
               <div className="trk-status" style={{ color: TONE[result.tone] || TONE.info }}>{result.status}</div>
+              {/* the rail is drawn for a stored answer too — it is still the last true position,
+                  only the heading above tells the shopper it is not live right now */}
+              {!!result.live && <PhaseRail phase={result.phase ?? result.live.phase} />}
               {!!result.live?.updatedAt && <div className="trk-ev-meta">Courier update · {stamp(result.live.updatedAt)}</div>}
+              {!!result.live?.events?.length && (
+                <div className="trk-ev-meta">
+                  {result.live.events.length} step{result.live.events.length === 1 ? "" : "s"} from the courier
+                  {result.source === "stored" && result.live.syncedAt ? " · last synced " + ago(result.live.syncedAt) : ""}
+                </div>
+              )}
               {!!result.live?.events?.length && (
                 <ol className="trk-timeline">
                   {result.live.events.map((ev: any, k: number) => (

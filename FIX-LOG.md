@@ -1492,3 +1492,246 @@ toward the offer while a non-combo line does not. Unit **501/501**, touch-audit 
 rules: the drawer nudge comes from `deptProgress`, counts only `comboEligible` lines, names the
 next amount and count, the cart page reads the same public config, the product page gates on
 `comboEligible`, and admin keeps one-tap rows). Typecheck unchanged.
+
+## 30 · Fraud check + mail: 4 gaps closed — port 465, a real test button, MAIL logs, and tests (2026-12-26)
+
+Four things were audited and then fixed. All four were code-level gaps, not settings mistakes.
+
+### 1. Gmail on port 465 could not send at all
+
+`lib/notify.ts` and `lib/campaign.ts` both read `secure` straight from the settings row. Gmail's
+implicit-TLS port is 465, which *requires* `secure: true`; with `secure: false` nodemailer opens
+plaintext on 465 and the handshake dies. Port 587 needs `secure: false` in exactly the same way.
+So the transport now decides from the port and keeps `cfg.secure: true` as an opt-in override:
+
+```ts
+const port = Number(cfg.port) || 587;
+secure: port === 465 || cfg.secure === true
+```
+
+587 and 465 both work now, whatever the saved row says. `lib/campaign.ts` uses the same rule in
+`transportFor()` so campaign blasts do not quietly fail where transactional mail succeeds.
+
+### 2. "SMTP save hoyeche" was untestable
+
+`lib/mailer.ts` grew `sendTestMail(to)`: it runs `transport.verify()` **first** and only then sends,
+returning `{ ok, transport, stage, error }`. That split matters — a wrong Gmail app password fails at
+`verify`, which is a different fix from a message that verifies but bounces.
+
+Exposed as `POST /api/admin/notifications/test-mail` with `{ to }`, gated by `requirePerm("settings")`,
+rate-limited per address (5 / 60s), and the recipient is regex-validated. Settings → Notifications →
+SMTP card has an inline "Send test email" input + button, with a hint to check Admin → Logs on failure.
+
+### 3. Mail failures were invisible
+
+Admin → Logs → **MAIL** now receives:
+
+- `SMTP send failed` — ERROR, with host, port, secure flag and the real nodemailer error
+- `Order confirmation email skipped — SMTP not configured` / `…status email skipped…` — WARN, with
+  the order code, so a customer "I got no email" ticket is answerable in one screen
+- `SMTP test email sent` / verify + send failures from the new button
+
+`lib/mailer.ts` logs through a local `logMail()` helper that dynamically imports `@/lib/logs`, so the
+password-reset tests that run without a Prisma client keep working.
+
+### 4. `lib/risk.ts` had zero tests
+
+`tests/fraud-risk.test.cjs` — 8 tests against an in-memory db mock: velocity IP auto-blacklist,
+phone velocity, the 1h phone cap, cancel/return counts, `new-phone`, PHONE/IP/ADDRESS blacklist hits,
+and CRITICAL ⇒ blockable. Writing them surfaced one real bug: a shared or local-network IP used to
+carry the flag `blacklisted-ip (ignored: shared/local ip)`, and any `startsWith("blacklisted")` check
+therefore treated a harmless VPS/office IP as a real blacklist hit. It is now
+`ip-blacklist-ignored: shared/local ip` and is never CRITICAL; a real public IP hit is still
+`blacklisted-ip` → CRITICAL.
+
+`tests/mail-smtp.test.cjs` — 7 tests with a fake nodemailer covering the port→secure rule on both
+587 and 465, the `cfg.secure: true` override, and `sendTestMail` reporting `stage: "verify"` versus
+`stage: "send"`.
+
+### Verification
+
+Unit **516/516**, touch-audit **78/0**, typecheck unchanged (the ~30 `@prisma/client` errors are
+pre-existing and come from the sandbox never running `prisma generate`).
+
+Real delivery still cannot be proven from here — SMTP is not reachable from the build sandbox. On the
+live server: save SMTP, click **Send test email**, and if it fails open **Admin → Logs → MAIL**. A
+`stage: "verify"` error with `535-5.7.8` means the Gmail app password is wrong, not the port.
+
+## 31 · Order tracking now shows what Steadfast actually says — status *and* the trail (2026-12-26)
+
+"SteadFast theke parcel er status niye seta website a dekhate hobe" — the page already had a live
+card, but for most parcels it showed one word and an empty timeline, because the shop only ever
+called the endpoints that answer with one word.
+
+### The trail was never fetched
+
+`/status_by_cid`, `/status_by_invoice` and `/status_by_trackingcode` each return
+`{ delivery_status: "in_transit" }` and nothing else. The milestones live at
+`GET /trackings_by_invoice/{invoice}` — and our invoice *is* the order code we send at booking.
+So the tracking page asked a question the courier does not answer there, then printed the honest
+result: "In Transit", no steps.
+
+`lib/steadfast.ts` now has `trackingsByInvoice()`, `statusByInvoice()` and
+`statusWithReturnByConsignment()`, all sharing one `courierGet()` helper. `readLiveStatus()`
+learned the `{ tracking: [{ text, created_at }] }` shape (and the bare array some builds return),
+so a step reads "Parcel received at Dhanmondi hub." instead of nothing.
+
+Two side effects worth naming:
+
+- A parcel **booked by hand** in the Steadfast dashboard now tracks too. It has no consignment ID
+  here, but the invoice lookup works by order code, so the site can still show its status.
+- A **returning** parcel reports how far back it has come. `…_return_received` is the only signal
+  that the goods are physically in the shop again, so that is the one that restores stock.
+
+### One place decides what a status means
+
+`lib/courier-tracking.ts` (new) is now the only module that reads a courier status or writes one
+onto an order:
+
+- `liveForOrder()` — status word, then trail by invoice, 60-second cache per order, and the stored
+  snapshot as fallback. It never guesses a courier account: a booking record that disagrees with
+  the order label shows the last stored status instead of a stranger's parcel.
+- `syncOrderCourier()` — `delivered` / `partial_delivered` goes through `updateOrder(...,
+  status: "DELIVERED", paymentStatus: "PAID")`, i.e. the atomic stock path, never a bare
+  `db.update`. `…_return_received` → `RETURNED`, which puts the stock back. Everything else is
+  stored. Customer email fires once, on the real transition (`shipped` on pick-up/transit,
+  `rider` on out-for-delivery) — it used to say "rider assigned" the moment the parcel was picked
+  up, which was simply untrue.
+- `syncOpenCourierOrders()` — the batch: 10 parcels, rotating through open parcels with a cursor
+  in `Setting[security.courier-sync.cursor]`, own deployment channel only, and one broken parcel
+  is counted instead of aborting the run.
+
+The snapshot is stored inside the existing `Order.courierTracking` JSON under `szLive`, next to
+the booking payload — **no schema change**, because a tracking page must never be the reason a
+production deploy fails to boot.
+
+### Statuses that used to read wrong
+
+`mapSteadfastStatus()` covered `delivered`, `hold`, `in_review` and a generic
+`endsWith("approval_pending")` catch-all. Corrected and extended:
+
+| Courier says | Used to read | Now reads |
+| --- | --- | --- |
+| `delivered_approval_pending` | "Processing (Approval Pending)" | "Delivered — awaiting courier confirmation" |
+| `cancelled_approval_pending` | "Processing (Approval Pending)" | "Cancelled — awaiting courier confirmation" |
+| `unknown_approval_pending` | "Processing (Approval Pending)" | "Outcome not confirmed yet" |
+| `cancelled_return_received` | "Cancelled return received" | "Returned — parcel back at the shop" |
+| `cancelled_return_rider_assigned` | "Cancelled return rider assigned" | "Return rider assigned" |
+| `exceptional` | "Exceptional" | "Exception at courier — contact support" |
+| `out_for_delivery` | "Out for delivery" (fallback) | "Out for Delivery", rail step 3 |
+
+`courierPhase()` maps the same words onto the rail the storefront draws: **Booked → Picked up →
+In transit → Delivered**, or the cancelled / coming-back branches. A word we do not recognise
+draws no rail at all — a wrong dot is worse than no dot.
+
+### On the website
+
+The live card now shows the rail, "N steps from the courier", and the full timeline (oldest first,
+newest marked). A stored answer keeps the last real trail and says "Last recorded status" — it is
+never called live. The phone-number lookup (most shoppers look themselves up by mobile) gets the
+same card as the order-code lookup; before it showed only a label.
+
+Admin: the order page has a **Parcel trail** disclosure (the same list the customer sees) and the
+orders list has **🔄 Sync courier**, which confirms first and then reports what changed.
+
+### Scheduling
+
+- `GET /api/cron/courier-sync` — `Authorization: Bearer CRON_SECRET` only (shared with the
+  recovery worker, now in `lib/cron-auth.ts`); a browser session cannot reach it.
+- `POST /api/admin/courier-sync` — the admin button, orders permission, 6 runs/minute per user.
+- `npm run courier:worker` (10-minute poll) or `npm run courier:sync` from system cron.
+
+Without a scheduler the site still shows live status on every `/track` read, but the stored
+status, the emails, the courier report and the automatic DELIVERED/RETURNED stock movement only
+move when someone presses a button.
+
+### Verification
+
+Unit **527/527** (`tests/courier-tracking.test.cjs` is 11 new tests: every documented status, all
+trail shapes, no customer data in the output, status+trail merge, stored fallback, the
+DELIVERED/RETURNED writes going through `updateOrder`, one email per real transition, cursor
+rotation, cron-vs-admin auth), touch-audit **84/0** (6 new rules: phase from the server, stored is
+never "live", two endpoints merged in one place, delivered goes through `updateOrder`, the sync
+button confirms, the order page shows the trail), typecheck unchanged (~30 pre-existing
+`@prisma/client` errors).
+
+Real Steadfast delivery cannot be proven from the build sandbox — the courier is unreachable
+there. On the server: open an order with a consignment → **Refresh courier status** → the trail
+should appear, and a delivered parcel should flip to DELIVERED (stock minus) on its own.
+
+### 31a · The worker has to exist in the image, not just in the repo (2026-12-26)
+
+`scripts/courier-worker.js` was written and tested, and the Dockerfile copies scripts one by one
+(`ensure-db.js`, `abandoned-worker.js`) — it did not copy this one. The failure mode is nasty and
+quiet: the image builds, the shop serves, `/track` shows live status, and only the scheduler
+answers `ENOENT` at run time, on the server, days later.
+
+- `Dockerfile` — runner stage now copies `scripts/courier-worker.js` too.
+- `docker-compose.yml` — an optional `courier` service (same image, `command: node
+  scripts/courier-worker.js`, 128 MB cap, `COURIER_SYNC_API_URL=http://app:3000/...`). It is behind
+  `profiles: ["courier"]`, so a plain `docker compose up` never starts it and a missing
+  `CRON_SECRET` cannot leave a restarting container next to the shop. Turn it on with
+  `docker compose --profile courier up -d --build`.
+- `docs/courier-tracking.md` — the VPS section now says plainly that the server needs this, with
+  four ways to run it and a note that the `app` service publishes no host port (so a host cron
+  hitting `127.0.0.1:3000` would silently reach nothing).
+- `tests/courier-tracking.test.cjs` — one static test: the worker is `COPY`d in the image, the
+  compose service exists with its profile/command/env, the worker refuses a weak secret, and
+  `npm run courier:sync|courier:worker` both exist. That is the regression guard for exactly this
+  class of "works here, missing there" bug.
+
+Unit **528/528**, touch-audit **84/0**.
+
+## 32 · "Ads Manager shows more purchases than the website" — the half the server can prove (2026-12-26)
+
+First the code answer, because it rules the usual suspects out: **one order sends exactly one Meta
+Purchase.** The browser pixel (`app/order/success/tracker.tsx`) and the server CAPI
+(`sendOrderPurchase` → `sendCapi`) both use the **order code** as `event_id`, so Meta dedupes them
+into one. `/track` sends no conversion, an admin status change sends none, and
+`POST /api/track/event` refuses `Purchase` outright. A refresh cannot refire the pixel —
+`sessionStorage` plus the stripped `eid` — and even if it did, the identical id would be deduped.
+
+So the extra number comes from outside that path. Two of those causes are now measurable in the
+panel, and one of them is now impossible.
+
+### Closed: a test checkout cannot become a live conversion any more
+
+`lib/meta-guard.ts` (new) decides whether a request may reach the Meta pixel at all:
+
+- blocked: `localhost`, `127.0.0.1`, `[::1]`, `0.0.0.0`, `host.docker.internal`, `app` (compose
+  service), `*.local|.localhost|.internal|.test|.invalid|.lan`, and real private IPv4 ranges —
+  plus **anything** when `VERCEL_ENV=preview`
+- never blocked: a custom domain, a public IP, a `*.vercel.app` **production** host
+
+`sendOrderPurchase()` checks it *before* the delivery claim, logs
+`skipped: non-production host (…) — Meta Purchase not sent` as a `trackingEvent` row and returns
+`{ skipped: true, reason }`. `app/api/checkout/route.ts` passes the request host. The thank-you page
+computes the same reason from its own host and hands `pixelBlocked` to `PurchaseTracker`, which then
+suppresses the pixel half — necessary, because a blocked server send leaves no delivery row, and the
+page would otherwise fall back to the legacy `eid` and fire the very event the server just refused.
+
+A dotted-IPv4-only check matters here: `10.example.com` is a real domain, not a private address
+(`tests/meta-purchase-guard.test.cjs` covers that, and a real visitor still sending exactly one
+Purchase keyed by the order code).
+
+### Sharper: the panel now separates "we sent too much" from "someone else sent it"
+
+Admin → Tracking → Ads vs Site:
+
+- **Blocked (test host)** card — how many sends the server refused in this range, with the host in
+  the log row. A test checkout is now visible there and nowhere else.
+- Warns when a **Meta Test Event Code** is set, because every Purchase is then routed to Test Events
+  and is not counted in Ads Manager at all — the number being compared is not the live one.
+
+### The remaining causes, each with a check (docs/ads-vs-site-purchases.md)
+
+1. Another deployment/site selling into the same pixel → `event_source_url` host in Events Manager
+2. A GTM Meta Purchase tag using `event_id` instead of `meta_event_id` → open the container
+3. Test Event Code set → clear it
+4. The "Send Test Event" button without a code → unmatched ids in the panel
+5. Legacy orders (pixel used `eid`, server used the code) → "pixel-only ids" in the panel
+6. Meta's own attribution: ad time zone, cancelled orders still counted
+
+Unit **533/533** (5 new: host classification incl. the `10.example.com` trap, the preview-deployment
+case, a blocked send touching no claim and calling no CAPI, a real visitor still sending one
+Purchase, and the wiring of guard → checkout/success page/tracker/panel), touch-audit **84/0**.

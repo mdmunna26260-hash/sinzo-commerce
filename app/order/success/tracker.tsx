@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { trackEvent, setTrackingEmail, setTrackingName, setTrackingPhone } from "@/components/store";
 
 /* Meta uses the verified order code; TikTok retains its original checkout event ID. */
-export default function PurchaseTracker({ eid, orderId, metaEventId, total, items, num, phone, email, name }: { eid: string; orderId: string; metaEventId: string | null; total: number; items: { id: string; quantity: number; item_price: number }[]; num: number; phone?: string; email?: string; name?: string }) {
+export default function PurchaseTracker({ eid, orderId, metaEventId, pixelBlocked, total, items, num, phone, email, name }: { eid: string; orderId: string; metaEventId: string | null; pixelBlocked?: boolean; total: number; items: { id: string; quantity: number; item_price: number }[]; num: number; phone?: string; email?: string; name?: string }) {
   useEffect(() => {
     if (!eid) return;
     /* Advanced matching: the order we just created carries the shopper's phone, email and
@@ -24,7 +24,7 @@ export default function PurchaseTracker({ eid, orderId, metaEventId, total, item
       content_ids: items.map((item) => item.id), content_type: "product",
       contents: items,
       num_items: num,
-    }, { eventId: eid, metaEventId: metaEventId || undefined, skipMeta: !metaEventId });
+    }, { eventId: eid, metaEventId: metaEventId || undefined, skipMeta: pixelBlocked || !metaEventId });
     // strip eid so a manual refresh cannot refire (event_id dedup would also catch it)
     try {
       const u = new URL(window.location.href);

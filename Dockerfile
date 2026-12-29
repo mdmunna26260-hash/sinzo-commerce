@@ -59,6 +59,9 @@ COPY --from=builder /app/prisma ./prisma
 # The entrypoint needs the schema safety net after runtime DATABASE_URL is set.
 COPY --from=builder /app/scripts/ensure-db.js ./scripts/ensure-db.js
 COPY --from=builder /app/scripts/abandoned-worker.js ./scripts/abandoned-worker.js
+# Steadfast status sync worker (docs/courier-tracking.md). Without this COPY the image can
+# start, serve and build fine — and the scheduler would only fail at run time on the server.
+COPY --from=builder /app/scripts/courier-worker.js ./scripts/courier-worker.js
 COPY --from=builder /app/next.config.mjs ./next.config.mjs
 # entrypoint: runs prisma/migrate-from-neon.js first when MIGRATE_ON_BOOT is set in the panel, then the app
 COPY --from=builder /app/docker-entrypoint.sh /usr/local/bin/sinzo-entrypoint.sh

@@ -60,3 +60,58 @@ export async function sendAdminResetEmail(to: string, token: string): Promise<{ 
     return { ok: false, error: e?.message || "Mail send failed" };
   }
 }
+
+/* Log a MAIL row without dragging lib/db (Prisma) into every caller of this module — this
+   file is imported by the password-reset route, which must keep working when the mail
+   transport itself is the thing that is broken. */
+async function logMail(level: "INFO" | "ERROR", message: string, meta: unknown) {
+  try {
+    const { logApp } = await import("@/lib/logs");
+    await logApp(level, "MAIL", message, meta);
+  } catch { /* logging must never break sending */ }
+}
+
+/* Admin "Send test email" button. Two stages on purpose: verify() proves the LOGIN works
+   (wrong Gmail app password / 2FA missing dies here), and only then is a real mail sent.
+   Both outcomes are logged under Admin → Logs → MAIL, so "no test mail arrived" has an
+   answer that is not "check the server logs". */
+export async function sendTestMail(to: string): Promise<{ ok: boolean; transport?: boolean; stage?: "verify" | "send"; error?: string }> {
+  const s = envFallback(await getSettings());
+  const n: any = s.notifications || {};
+  const port = Number(n.smtp?.port) || 587;
+  if (!n.smtp?.host || !n.smtp?.user || !n.smtp?.pass) {
+    return { ok: false, transport: false, error: "SMTP not configured (Settings → Notifications)" };
+  }
+  const transport = await adminTransport();
+  if (!transport) return { ok: false, transport: false, error: "SMTP not configured" };
+  const { brand, fromAddr, url } = await mailFrom();
+  try {
+    await transport.verify();
+  } catch (e: any) {
+    const error = String(e?.message || e);
+    await logMail("ERROR", "SMTP verify failed (test email)", { to, host: n.smtp.host, port, user: n.smtp.user, error });
+    return { ok: false, transport: true, stage: "verify", error };
+  }
+  try {
+    await transport.sendMail({
+      from: `${brand} <${fromAddr}>`,
+      replyTo: fromAddr,
+      to,
+      subject: `[${brand}] SMTP test — ${new Date().toISOString().slice(0, 16).replace("T", " ")}`,
+      html: `<!doctype html><html><body style="margin:0;padding:0;background:#f6f7f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+        <div style="max-width:520px;margin:36px auto;background:#fff;border-radius:12px;padding:34px 32px;">
+          <div style="font-size:13px;letter-spacing:.24em;color:#98a2b3;font-weight:600;">${brand.toUpperCase()} · SMTP</div>
+          <h1 style="margin:14px 0 8px;font-size:22px;color:#101828;">Email is working</h1>
+          <p style="color:#475467;font-size:14.5px;line-height:1.6;margin:10px 0 18px;">This is a test sent from Admin → Settings → Notifications. Customer order-confirmation and order-status emails leave through the same login, so if this arrived, those will too.</p>
+          <p style="color:#98a2b3;font-size:12.5px;line-height:1.5;margin:0;">Sent ${new Date().toISOString()} · ${url}</p>
+        </div></body></html>`,
+      text: `Email is working.\n\nTest sent from ${brand} admin → Settings → Notifications (${url}).\nCustomer order-confirmation and status emails use the same SMTP login.`,
+    });
+    await logMail("INFO", "SMTP test email sent", { to, host: n.smtp.host, port });
+    return { ok: true, transport: true, stage: "send" };
+  } catch (e: any) {
+    const error = String(e?.message || e);
+    await logMail("ERROR", "SMTP test email failed", { to, host: n.smtp.host, port, error });
+    return { ok: false, transport: true, stage: "send", error };
+  }
+}

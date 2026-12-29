@@ -316,6 +316,7 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
       <div className="admin-top orders-heading">
         <h1>Orders <span className="orders-count">{total}</span></h1>
         <div className="admin-actions">
+          <CourierSyncBtn />
           <button className="abtn orders-export" onClick={exportCsv}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>
             {filterCount ? "Export filtered CSV" : "Export CSV"}
@@ -574,5 +575,35 @@ export default function OrdersClient({ initial, initialTab = "ALL", initialQueue
       )}
       {busy && <div className="toast">Working…</div>}
     </section>
+  );
+}
+
+/* Pull the next batch of parcels from Steadfast without leaving the list. Same endpoint the
+   scheduler uses — 10 at a time, rotating through open parcels — so this button never turns
+   into a courier hammer, and a delivered parcel still goes through the atomic stock path. */
+function CourierSyncBtn() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const run = async () => {
+    if (busy) return;
+    if (!confirm("Pull the latest Steadfast status for the next batch of open parcels? Delivered parcels become DELIVERED (stock minus); parcels the courier handed back become RETURNED (stock back).")) return;
+    setBusy(true); setMsg("");
+    try {
+      const res = await afetch("/api/admin/courier-sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limit: 10 }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) { setMsg(j.error || "Sync failed."); return; }
+      setMsg(`Checked ${j.checked ?? 0}: ${j.changed ?? 0} updated, ${j.delivered ?? 0} delivered, ${j.returned ?? 0} returned${j.failed ? `, ${j.failed} failed` : ""}.`);
+      router.refresh();
+    } catch { setMsg("Network error — try again."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <>
+      <button className="abtn" onClick={run} disabled={busy} title="Ask Steadfast for the latest status of open parcels (10 at a time)">
+        {busy ? "Syncing…" : "🔄 Sync courier"}
+      </button>
+      {msg && <span role="status" style={{ fontSize: 12, color: "var(--muted)", maxWidth: 260 }}>{msg}</span>}
+    </>
   );
 }

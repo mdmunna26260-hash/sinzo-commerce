@@ -71,8 +71,11 @@ export async function assessRisk(input: RiskInput, cfg: any): Promise<{ level: s
   if (blPhone) flags.push("blacklisted-phone");
   if (input.ip) {
     const blIp = await db.blacklist.findFirst({ where: { type: "IP", value: input.ip } });
+    /* A blacklisted SHARED ip (office/ISP NAT, 127.0.0.1, private range) must not reach the
+       "blacklisted…" prefix below, or one flagged address would block every unrelated shopper
+       behind the same NAT — the exact opposite of the comment above isBlockableIp(). */
     if (blIp && isBlockableIp(input.ip)) flags.push("blacklisted-ip");
-    else if (blIp) flags.push("blacklisted-ip (ignored: shared/local ip)");
+    else if (blIp) flags.push("ip-blacklist-ignored: shared/local ip");
   }
   if (input.address && input.address.length > 8) {
     const list = await db.blacklist.findMany({ where: { type: "ADDRESS" } });

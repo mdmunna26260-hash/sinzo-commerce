@@ -68,8 +68,10 @@ async function transportFor(s: SettingsMap) {
   const n = s.notifications || {};
   if (!n.smtp?.host || !n.smtp?.user || !n.smtp?.pass) return null;
   const nodemailer = await import("nodemailer");
+  const port = Number(n.smtp.port) || 587;
+  // secure follows the PORT (465 = implicit TLS, 587 = STARTTLS) — there is no UI field for it
   return nodemailer.createTransport({
-    host: n.smtp.host, port: Number(n.smtp.port) || 587,
+    host: n.smtp.host, port, secure: port === 465 || (n.smtp as any).secure === true,
     auth: { user: n.smtp.user, pass: n.smtp.pass },
   });
 }
