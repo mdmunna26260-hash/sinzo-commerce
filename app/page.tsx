@@ -193,7 +193,6 @@ async function HomeContent() {
   const biggestDiscount = discountProducts.reduce((max, product) => Math.max(max, discountPercent(product)), 0);
   const categoryShortcuts = sectionCfg.some((section) => section.id === "categories" && section.enabled) && cats.length > 0 ? (
     <nav className="home-category-shortcuts container" aria-label="Shop product categories">
-      <Link href="/products">All products</Link>
       {cats.map((cat: any) => <Link key={cat.id} href={"/products?category=" + encodeURIComponent(cat.slug)}>{cat.name}</Link>)}
     </nav>
   ) : null;

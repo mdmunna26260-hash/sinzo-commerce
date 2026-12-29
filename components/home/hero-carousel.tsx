@@ -161,6 +161,13 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
                       <Link className="btn" href="/products" prefetch tabIndex={active ? undefined : -1}>Shop All Products</Link>
                       <Link className="btn btn-ghost" href={slide.href2 || slide.href || "/products"} prefetch tabIndex={active ? undefined : -1}>{slide.cta2 || "View piece"}</Link>
                     </div>
+                    {/* autoplay progress bar: sits directly below the CTA buttons and fills
+                        across the current slide's interval */}
+                    {slides.length > 1 && (
+                      <div className="hero-progress" aria-hidden="true">
+                        <span className="hero-progress-fill" style={{ transform: `scaleX(${active ? progress : 0})` }} />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
