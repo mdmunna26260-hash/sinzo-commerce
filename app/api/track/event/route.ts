@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     const raw = await req.text();
     if (raw.length > MAX_BYTES) return NextResponse.json({ error: "payload too large" }, { status: 413 });
     const body = JSON.parse(raw || "{}");
-    const { name, eventId, url, data } = body;
+    const { name, eventId, metaEventId, url, data } = body;
     if (!name) return NextResponse.json({ error: "missing name" }, { status: 400 });
     // only known event names reach the DB, otherwise the table is a free write target
     if (!EVENTS.includes(String(name))) return NextResponse.json({ ok: true, ignored: true });
@@ -89,7 +89,12 @@ export async function POST(req: Request) {
        CAPI match keys ride along under `_matchKeys` so admin can see what the server
        actually sent for this event without a second table. */
     const payload = JSON.stringify({ ...(data && typeof data === "object" && !Array.isArray(data) ? data : { value: data }), _matchKeys: capi.matchKeys || [] });
-    await db.trackingEvent.create({ data: { name, eventId: eventId || null, source: "browser", payload, ok: (capi.configured ? !!capi.ok : true) && (tiktok.configured ? !!tiktok.ok : true), error: capi.error || tiktok.error || null } }).catch(() => {});
+    /* Log the browser Purchase under the id the PIXEL actually used (metaEventId = order
+       code), not the checkout eid this beacon carries for TikTok/GA. The reconcile page
+       compares browser ids against the server's CAPI ids to spot dedup failures; logging
+       eid made every healthy order look like a pixel-only double-count. */
+    const loggedEventId = name === "Purchase" && typeof metaEventId === "string" && metaEventId ? metaEventId : eventId;
+    await db.trackingEvent.create({ data: { name, eventId: loggedEventId || null, source: "browser", payload, ok: (capi.configured ? !!capi.ok : true) && (tiktok.configured ? !!tiktok.ok : true), error: capi.error || tiktok.error || null } }).catch(() => {});
     return NextResponse.json({ ok: true, capi, tiktok });
   } catch { return NextResponse.json({ ok: false }, { status: 200 }); }
 }

@@ -308,7 +308,7 @@ export function trackEvent(name: string, data?: Record<string, any>, opts?: { ev
     fetch("/api/track/event", {
       method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
       body: JSON.stringify({
-        name, eventId, url: safeTrackingUrl(location.href), data,
+        name, eventId, metaEventId: opts?.metaEventId || undefined, url: safeTrackingUrl(location.href), data,
         fbp: getCookie("_fbp"), fbc: getFbc(), fbclid: getCookie("sz_fbclid"),
         uid: getVisitorId(), phone: getTrackingPhone() || undefined,
         email: getTrackingEmail() || undefined, fullName: getTrackingName() || undefined,
