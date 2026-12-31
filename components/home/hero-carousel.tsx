@@ -176,8 +176,8 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
         })}
       </div>
 
-      {/* slide dots with an integrated autoplay progress line: click to jump,
-          the active dot's track fills over the current slide's interval */}
+      {/* slide dots: plain clickable navigation (the autoplay progress lives in the
+          bar under the CTA buttons, not in the dots) */}
       {slides.length > 1 && (
         <div className="hero-dots-wrap">
           <div className="hero-dots" role="tablist" aria-label="Hero slides">
@@ -190,9 +190,7 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
                 aria-label={`Go to slide ${i + 1}`}
                 className={"hero-dot" + (i === index ? " is-active" : "")}
                 onClick={() => goTo(i)}
-              >
-                <span className="hero-dot-fill" style={i === index ? { transform: `scaleX(${progress})` } : undefined} />
-              </button>
+              />
             ))}
           </div>
           <div className="hero-count" aria-hidden="true"><b>{String(index + 1).padStart(2, "0")}</b><span />{String(slides.length).padStart(2, "0")}</div>
