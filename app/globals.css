@@ -3851,23 +3851,24 @@ html.theme-transition *::after {
 .hero-carousel .hero-slide.is-active .hero-content > :nth-child(3) { transition-delay: .13s; }
 .hero-carousel .hero-slide.is-active .hero-content > :nth-child(4) { transition-delay: .19s; }
 .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
-/* Autoplay progress bar: thin track directly below the hero CTA buttons. The fill
+/* Autoplay progress bar: a clear track directly below the hero CTA buttons. The fill
    grows (scaleX 0→1) across the current slide's interval; on non-active slides the
    content is already faded out, so only the live slide shows it. */
 .hero-progress {
-  margin-top: 22px;
-  width: 220px;
-  max-width: 60vw;
-  height: 2px;
-  background: rgba(20,20,20,.16);
-  border-radius: 2px;
+  margin-top: 26px;
+  width: 240px;
+  max-width: 64vw;
+  height: 3px;
+  background: rgba(20,20,20,.20);
+  border-radius: 3px;
   overflow: hidden;
 }
-:root[data-theme="dark"] .hero-progress { background: rgba(248,245,239,.22); }
+:root[data-theme="dark"] .hero-progress { background: rgba(248,245,239,.28); }
 .hero-progress-fill {
   display: block;
   width: 100%; height: 100%;
   background: var(--accent, #9a7b4f);
+  border-radius: 3px;
   transform: scaleX(0);
   transform-origin: left center;
 }
