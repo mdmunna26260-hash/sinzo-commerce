@@ -2,6 +2,7 @@ export type HomeSectionConfig = { id: string; enabled: boolean };
 
 export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
   { id: "hero", enabled: true },
+  { id: "featured-drops", enabled: true },
   { id: "featured", enabled: true },
   { id: "featured-pants", enabled: true },
   { id: "categories", enabled: true },
@@ -26,7 +27,7 @@ export function mergeHomeSections(value: unknown): HomeSectionConfig[] {
   if (!saved.length) return DEFAULT_HOME_SECTIONS.map((section) => ({ ...section }));
 
   if (!saved.some((section) => section.id === "featured-pants")) {
-    const primaryIds = ["hero", "featured", "featured-pants", "categories", "discounts", "testimonials", "limited"];
+    const primaryIds = ["hero", "featured-drops", "featured", "featured-pants", "categories", "discounts", "testimonials", "limited"];
     const primary = primaryIds.map((id) => saved.find((section) => section.id === id) || { id, enabled: true });
     const rest = saved.filter((section) => !primaryIds.includes(section.id));
     const missing = DEFAULT_HOME_SECTIONS.filter((section) => !primaryIds.includes(section.id) && !rest.some((item) => item.id === section.id));

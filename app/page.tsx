@@ -11,6 +11,8 @@ import { ProductCard } from "@/components/parts";
 import { CartProvider } from "@/components/store";
 import Carousel from "@/components/home/carousel";
 import HeroCarousel from "@/components/home/hero-carousel";
+import FeaturedDropsCarousel from "@/components/home/featured-drops";
+import { pickFeaturedDrops } from "@/lib/featured-drops";
 import SmartImg from "@/components/smart-img";
 import SafeSection from "@/components/safe-section";
 import RecentlyViewedServer from "@/components/recently-viewed-server";
@@ -194,6 +196,9 @@ async function HomeContent() {
   const bestSellerShelf = shelves.bestsellers || [];
   const discountProducts = shelves.discounts || [];
   const biggestDiscount = discountProducts.reduce((max, product) => Math.max(max, discountPercent(product)), 0);
+  // Featured Drops rail: the featured collection first, then the rest of the
+  // active catalogue — layered peeking 4:5 cards right under the hero.
+  const featuredDrops = pickFeaturedDrops(featuredProducts, catalogCards, 8);
   const categoryShortcuts = sectionCfg.some((section) => section.id === "categories" && section.enabled) && cats.length > 0 ? (
     <nav className="home-category-shortcuts container" aria-label="Shop product categories">
       {cats.map((cat: any) => <Link key={cat.id} href={"/products?category=" + encodeURIComponent(cat.slug)}>{cat.name}</Link>)}
@@ -214,21 +219,27 @@ async function HomeContent() {
         {categoryShortcuts}
       </>
     ),
+    "featured-drops": featuredDrops.length ? (
+      <section className="section container section-tight-top" id="featured-drops" key="featured-drops">
+        <Head no="01" eyebrow="Just landed" title="Featured Drops" href="/products" />
+        <FeaturedDropsCarousel drops={featuredDrops} />
+      </section>
+    ) : null,
     featured: featuredShelf.length ? (
       <section className="section container section-tight-top" id="new-arrivals" key="featured">
-        <Head no="01" eyebrow="Created for you" title={featuredCol?.title || "New Arrivals"} href={"/collections/" + featuredSlug} />
+        <Head no="02" eyebrow="Created for you" title={featuredCol?.title || "New Arrivals"} href={"/collections/" + featuredSlug} />
         <ProductShelf products={featuredShelf} />
       </section>
     ) : null,
     "featured-pants": pantsCol && pantsShelf.length ? (
       <section className="section container section-tight-top" id="created-for-you-pants" key="featured-pants">
-        <Head no="02" eyebrow="Created for you" title="Pants" href={"/collections/" + encodeURIComponent(pantsSlug)} />
+        <Head no="03" eyebrow="Created for you" title="Pants" href={"/collections/" + encodeURIComponent(pantsSlug)} />
         <ProductShelf products={pantsShelf} />
       </section>
     ) : null,
     categories: (
       <section className="section container" id="shop-categories" style={{ paddingTop: 0 }} key="categories">
-        <Head no="03" eyebrow="Browse" title="Shop by Category" href="/products" />
+          <Head no="04" eyebrow="Browse" title="Shop by Category" href="/products" />
         {/* SOB category dekhabe: mobile-e swipeable carousel (3 per page), desktop-e full grid */}
         <Carousel className="mobile-only" autoMs={3000}>
           {Array.from({ length: Math.ceil(cats.length / 4) }, (_, i) => (
@@ -245,7 +256,7 @@ async function HomeContent() {
     discounts: discountProducts.length ? (
       <section className="section merch-section merch-sale" id="offers" key="discounts">
         <div className="container">
-          <Head no="04" eyebrow="Selected reductions" title="The Discount Edit" href="/products?onsale=1" />
+          <Head no="05" eyebrow="Selected reductions" title="The Discount Edit" href="/products?onsale=1" />
           <div className="merch-context" aria-label="Discount collection summary">
             <span>Live catalogue offers · prices applied automatically</span>
             <strong>Up to {biggestDiscount}% off</strong>
@@ -274,20 +285,20 @@ async function HomeContent() {
     ) : null,
     bestsellers: bestSellerShelf.length ? (
       <section className="section container" style={{ paddingTop: 0 }} key="bestsellers">
-        <Head no="07" eyebrow="Customer favourites" title="Best Sellers" href="/collections/best-sellers" />
+        <Head no="08" eyebrow="Customer favourites" title="Best Sellers" href="/collections/best-sellers" />
         <ProductShelf products={bestSellerShelf} />
       </section>
     ) : null,
     winter: winterProducts.length ? (
       <section className="section container merch-section merch-winter" id="winter-limited" style={{ paddingTop: 0 }} key="winter">
-        <Head no="08" eyebrow="Winter drop" title="Winter Limited Product" href="/products?category=winter-limited" />
+        <Head no="09" eyebrow="Winter drop" title="Winter Limited Product" href="/products?category=winter-limited" />
         <div className="merch-context"><span>Limited stock per size</span><strong>Once it's gone, it's gone</strong></div>
         <ProductShelf products={winterProducts} />
       </section>
     ) : null,
     limited: limitedProducts.length ? (
       <section className="section container merch-section merch-limited" id="limited-availability" style={{ paddingTop: 0 }} key="limited">
-        <Head no="06" eyebrow="Small quantities" title="Limited Availability" href="/products?avail=1" />
+        <Head no="07" eyebrow="Small quantities" title="Limited Availability" href="/products?avail=1" />
         <div className="merch-context">
           <span>Based on current live inventory</span>
           <strong>Fewest pieces first</strong>
@@ -298,7 +309,7 @@ async function HomeContent() {
     recently: <RecentlyViewedServer currentId={0} homepage key="recently" />,
     testimonials: reviews.length > 0 ? (
       <section className="section container testimonials" id="customer-reviews" style={{ paddingTop: 0 }} key="testimonials">
-        <Head no="05" eyebrow="Reviews" title="What customers say" />
+        <Head no="06" eyebrow="Reviews" title="What customers say" />
         {/* Same seamless, continuous band on phones, tablets and desktop.
             Clone cards are decorative: assistive technology reads each real
             review once. Reduced-motion visitors get a manually scrollable list. */}
