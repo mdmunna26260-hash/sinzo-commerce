@@ -14,7 +14,6 @@ type Pos = "center" | "left-1" | "right-1" | "left-2" | "right-2" | "hidden";
    use the arrows / indicator lines / swipe) to bring it to the centre. */
 export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [sizeSel, setSizeSel] = useState<Record<number, number>>({}); // drop.id -> size index
   const total = drops.length;
   const startX = useRef(0);
   const isDragging = useRef(false);
@@ -40,16 +39,11 @@ export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[]
   const goPrev = () => goTo(activeIndex - 1);
   const goNext = () => goTo(activeIndex + 1);
 
-  // Click-to-focus on a peeking card (ignores clicks on the size/shop controls).
+  // Click-to-focus on a peeking card (ignores the View Details button).
   const onCardClick = (idx: number, e: React.MouseEvent<HTMLElement>) => {
     const target = e.target as Element;
-    if (target.closest(".peek-size-btn") || target.closest(".peek-shop-btn")) return;
+    if (target.closest(".peek-shop-btn")) return;
     if (idx !== activeIndex) goTo(idx);
-  };
-
-  const onSizeClick = (dropId: number, sIdx: number, e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    setSizeSel((prev) => ({ ...prev, [dropId]: sIdx }));
   };
 
   // Touch & mouse swipe on the viewport.
@@ -92,8 +86,6 @@ export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[]
         {drops.map((drop, idx) => {
           const pos = positionFor(idx);
           const active = pos === "center";
-          const sizes = drop.sizes && drop.sizes.length ? drop.sizes : undefined;
-          const selSize = sizeSel[drop.id] ?? 1;
           return (
             <article
               className="peek-card"
@@ -126,22 +118,8 @@ export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[]
                     <s>৳{drop.comparePrice.toLocaleString("en-IN")}</s>
                   )}
                 </div>
-                {sizes && sizes.length > 0 && (
-                  <div className="peek-sizes">
-                    {sizes.map((sz, sIdx) => (
-                      <button
-                        key={sIdx}
-                        type="button"
-                        className={"peek-size-btn" + (sIdx === selSize ? " active" : "")}
-                        onClick={(e) => onSizeClick(drop.id, sIdx, e)}
-                      >
-                        {sz}
-                      </button>
-                    ))}
-                  </div>
-                )}
                 <Link className="peek-shop-btn" href={"/products/" + drop.slug} onClick={(e) => e.stopPropagation()}>
-                  Shop Now
+                  View details
                 </Link>
               </div>
             </article>

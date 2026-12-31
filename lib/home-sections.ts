@@ -8,10 +8,6 @@ export const DEFAULT_HOME_SECTIONS: HomeSectionConfig[] = [
   { id: "categories", enabled: true },
   { id: "discounts", enabled: true },
   { id: "testimonials", enabled: true },
-  { id: "limited", enabled: true },
-  { id: "bestsellers", enabled: true },
-  { id: "promo", enabled: true },
-  { id: "winter", enabled: true },
   { id: "recently", enabled: true },
 ];
 

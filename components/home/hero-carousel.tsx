@@ -23,7 +23,6 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
   const [manualPause, setManualPause] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [visible, setVisible] = useState(true);
-  const [progress, setProgress] = useState(0); // 0..1 autoplay progress of the current slide
   const indexRef = useRef(0);
   const pauseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   indexRef.current = index;
@@ -38,7 +37,6 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
     const target = bounded(next);
     railElement.scrollTo({ left: target * railElement.clientWidth, behavior });
     setIndex(target);
-    setProgress(0);
   }, [slides.length, reducedMotion]);
 
   const rail = useRailSwipe({ pages: () => slides.length, goTo });
@@ -52,7 +50,6 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
 
   const pauseAfterInteraction = () => {
     setManualPause(true);
-    setProgress(0);
     if (pauseTimer.current) clearTimeout(pauseTimer.current);
     pauseTimer.current = setTimeout(() => setManualPause(false), 12_000);
   };
@@ -72,22 +69,12 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
     };
   }, []);
 
-  // Autoplay: advance slides, plus a smooth progress bar that fills across each slide.
+  // Autoplay: advance one slide every intervalMs. No progress bar — the slide
+  // count dots already show position.
   useEffect(() => {
     if (slides.length < 2 || hovered || focused || manualPause || reducedMotion || !visible) return;
-    const start = Date.now();
-    let raf = 0;
-    const tick = () => {
-      const elapsed = Date.now() - start;
-      setProgress(Math.min(1, elapsed / intervalMs));
-      if (elapsed >= intervalMs) {
-        goTo((indexRef.current + 1) % slides.length);
-        return;
-      }
-      raf = window.requestAnimationFrame(tick);
-    };
-    raf = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(raf);
+    const timer = window.setTimeout(() => goTo((indexRef.current + 1) % slides.length), intervalMs);
+    return () => window.clearTimeout(timer);
     // goTo intentionally reads the current rail and motion preference.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, slides.length, hovered, focused, manualPause, reducedMotion, visible, intervalMs]);
@@ -161,13 +148,6 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
                       <Link className="btn" href="/products" prefetch tabIndex={active ? undefined : -1}>Shop All Products</Link>
                       <Link className="btn btn-ghost" href={slide.href2 || slide.href || "/products"} prefetch tabIndex={active ? undefined : -1}>{slide.cta2 || "View piece"}</Link>
                     </div>
-                    {/* autoplay progress bar: sits directly below the CTA buttons and fills
-                        across the current slide's interval */}
-                    {slides.length > 1 && (
-                      <div className="hero-progress" aria-hidden="true">
-                        <span className="hero-progress-fill" style={{ transform: `scaleX(${active ? progress : 0})` }} />
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>

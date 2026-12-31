@@ -270,47 +270,6 @@ async function HomeContent() {
         </div>
       </section>
     ) : null,
-    promo: hp.promoTitle ? (
-      <section className="section container" style={{ paddingTop: 0 }} key="promo">
-        <div className="promo-split reveal">
-          <div className="ps-img">
-            {hp.promoImage && <SmartImg src={vb(hp.promoImage)} alt={hp.promoTitle} sizes="(max-width: 899px) 92vw, 46vw" widths={[600, 1000]} />}
-          </div>
-          <div className="ps-body">
-            <div className="eyebrow" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <i style={{ display: "inline-block", width: 26, height: 1, background: "var(--accent)" }} />
-              Limited time
-            </div>
-            <h3>{hp.promoTitle}</h3>
-            <p>{hp.promoText}</p>
-            <Link className="btn" href="/products" style={{ alignSelf: "flex-start" }}>Shop the edit</Link>
-          </div>
-        </div>
-      </section>
-    ) : null,
-    bestsellers: bestSellerShelf.length ? (
-      <section className="section container" style={{ paddingTop: 0 }} key="bestsellers">
-        <Head no="08" eyebrow="Customer favourites" title="Best Sellers" href="/collections/best-sellers" />
-        <ProductShelf products={bestSellerShelf} />
-      </section>
-    ) : null,
-    winter: winterProducts.length ? (
-      <section className="section container merch-section merch-winter" id="winter-limited" style={{ paddingTop: 0 }} key="winter">
-        <Head no="09" eyebrow="Winter drop" title="Winter Limited Product" href="/products?category=winter-limited" />
-        <div className="merch-context"><span>Limited stock per size</span><strong>Once it's gone, it's gone</strong></div>
-        <ProductShelf products={winterProducts} />
-      </section>
-    ) : null,
-    limited: limitedProducts.length ? (
-      <section className="section container merch-section merch-limited" id="limited-availability" style={{ paddingTop: 0 }} key="limited">
-        <Head no="07" eyebrow="Small quantities" title="Limited Availability" href="/products?avail=1" />
-        <div className="merch-context">
-          <span>Based on current live inventory</span>
-          <strong>Fewest pieces first</strong>
-        </div>
-        <ProductShelf products={limitedProducts} />
-      </section>
-    ) : null,
     recently: <RecentlyViewedServer currentId={0} homepage key="recently" />,
     testimonials: reviews.length > 0 ? (
       <section className="section container testimonials" id="customer-reviews" style={{ paddingTop: 0 }} key="testimonials">
