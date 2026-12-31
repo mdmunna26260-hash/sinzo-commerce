@@ -13,6 +13,7 @@ export type FeaturedDrop = {
   badge?: string | null;
   isNew?: boolean;
   isBestSeller?: boolean;
+  sizes?: string[];
 };
 
 /* Pick the products that appear in the Featured Drops rail. Prefer the
@@ -28,6 +29,7 @@ export function pickFeaturedDrops(featured: any[], catalog: any[], limit = 8): F
       id: p.id, title: p.title, slug: p.slug, price: p.price,
       comparePrice: p.comparePrice ?? null, image: p.image, images: p.images,
       badge: p.badge, isNew: p.isNew, isBestSeller: p.isBestSeller,
+      sizes: Array.isArray(p.sizes) ? p.sizes : undefined,
     });
   };
   featured.slice(0, limit).forEach(take);

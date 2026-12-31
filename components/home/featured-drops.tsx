@@ -1,146 +1,178 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useRailSwipe } from "@/components/swipe-rail";
+import { useCallback, useRef, useState } from "react";
 import SmartImg from "@/components/smart-img";
 import type { FeaturedDrop } from "@/lib/featured-drops";
 
-/* Layered "peeking" card carousel for the Featured Drops rail.
-   Cards overlap so the next card peeks behind the front one, and the active
-   (front) card lifts up while its neighbours sink back — a layered stack
-   instead of a flat row. Cards are 4:5. Swipe/drag (touch or touchpad),
-   arrows and dots all turn the rail. */
+type Pos = "center" | "left-1" | "right-1" | "left-2" | "right-2" | "hidden";
+
+/* 5-layer peeking card carousel for Featured Drops.
+   Cards stack in depth around the active (center) card: the centre card is full
+   size and shows its overlay (title/price/sizes/shop); the two cards on each side
+   peek behind at decreasing scale, brightness and blur. Click a peeking card (or
+   use the arrows / indicator lines / swipe) to bring it to the centre. */
 export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[] }) {
-  const [index, setIndex] = useState(0);
-  const [hovered, setHovered] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [visible, setVisible] = useState(true);
-  const indexRef = useRef(0);
-  indexRef.current = index;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [sizeSel, setSizeSel] = useState<Record<number, number>>({}); // drop.id -> size index
+  const total = drops.length;
+  const startX = useRef(0);
+  const isDragging = useRef(false);
 
-  const bounded = (next: number) => Math.min(drops.length - 1, Math.max(0, next));
+  // Assign a 5-layer depth position to each card, circular around activeIndex.
+  const positionFor = useCallback((idx: number): Pos => {
+    if (!total) return "hidden";
+    let diff = (idx - activeIndex + total) % total;
+    if (diff > total / 2) diff -= total;
+    if (diff === 0) return "center";
+    if (diff === -1) return "left-1";
+    if (diff === 1) return "right-1";
+    if (diff === -2) return "left-2";
+    if (diff === 2) return "right-2";
+    return "hidden";
+  }, [activeIndex, total]);
 
-  const railEl = useRef<HTMLDivElement | null>(null);
-  const goTo = useCallback((next: number, behavior: ScrollBehavior = reducedMotion ? "auto" : "smooth") => {
-    const el = railEl.current;
-    if (!el || !drops.length) return;
-    const target = bounded(next);
-    el.scrollTo({ left: target * el.clientWidth, behavior });
-    setIndex(target);
-  }, [drops.length, reducedMotion]);
+  const goTo = useCallback((next: number) => {
+    if (!total) return;
+    setActiveIndex(((next % total) + total) % total);
+  }, [total]);
 
-  const rail = useRailSwipe({ pages: () => drops.length, goTo });
-  const setRail = useCallback((el: HTMLDivElement | null) => {
-    rail.ref(el);
-    railEl.current = el;
-  }, [rail.ref]);
+  const goPrev = () => goTo(activeIndex - 1);
+  const goNext = () => goTo(activeIndex + 1);
 
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updateMotion = () => setReducedMotion(media.matches);
-    const updateVisibility = () => setVisible(document.visibilityState === "visible");
-    updateMotion(); updateVisibility();
-    media.addEventListener?.("change", updateMotion);
-    document.addEventListener("visibilitychange", updateVisibility);
-    return () => {
-      media.removeEventListener?.("change", updateMotion);
-      document.removeEventListener("visibilitychange", updateVisibility);
-    };
-  }, []);
+  // Click-to-focus on a peeking card (ignores clicks on the size/shop controls).
+  const onCardClick = (idx: number, e: React.MouseEvent<HTMLElement>) => {
+    const target = e.target as Element;
+    if (target.closest(".peek-size-btn") || target.closest(".peek-shop-btn")) return;
+    if (idx !== activeIndex) goTo(idx);
+  };
 
-  // When the tab is hidden, snap the rail back to the active page so the
-  // layered stack re-centres on return instead of showing a half-scrolled rail.
-  useEffect(() => {
-    if (visible && drops.length) goTo(indexRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+  const onSizeClick = (dropId: number, sIdx: number, e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setSizeSel((prev) => ({ ...prev, [dropId]: sIdx }));
+  };
+
+  // Touch & mouse swipe on the viewport.
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    startX.current = e.clientX;
+    isDragging.current = true;
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging.current) return;
+    isDragging.current = false;
+    const deltaX = e.clientX - startX.current;
+    if (Math.abs(deltaX) > 45) {
+      if (deltaX < 0) goTo(activeIndex + 1);
+      else goTo(activeIndex - 1);
+    }
+  };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (!drops.length) return;
-    if (event.key === "ArrowRight") { event.preventDefault(); goTo(indexRef.current + 1); }
-    else if (event.key === "ArrowLeft") { event.preventDefault(); goTo(indexRef.current - 1); }
+    if (!total) return;
+    if (event.key === "ArrowRight") { event.preventDefault(); goTo(activeIndex + 1); }
+    else if (event.key === "ArrowLeft") { event.preventDefault(); goTo(activeIndex - 1); }
     else if (event.key === "Home") { event.preventDefault(); goTo(0); }
-    else if (event.key === "End") { event.preventDefault(); goTo(drops.length - 1); }
+    else if (event.key === "End") { event.preventDefault(); goTo(total - 1); }
   };
 
   if (!drops.length) return null;
 
   return (
     <div
-      className="fd-carousel"
+      className="peek-carousel-viewport"
+      id="peekViewport"
       aria-roledescription="carousel"
       aria-label="Featured drops"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
       onKeyDown={onKeyDown}
+      tabIndex={0}
     >
-      <div
-        className="fd-rail"
-        ref={setRail}
-        onClickCapture={rail.capture.onClickCapture}
-        onScroll={() => {
-          const el = railEl.current;
-          if (!el) return;
-          setIndex(Math.min(drops.length - 1, Math.max(0, Math.round(el.scrollLeft / Math.max(1, el.clientWidth)))));
-        }}
-      >
-        {drops.map((drop, i) => {
-          const active = i === index;
+      <div className="peek-carousel-track" id="peekTrack" role="list">
+        {drops.map((drop, idx) => {
+          const pos = positionFor(idx);
+          const active = pos === "center";
+          const sizes = drop.sizes && drop.sizes.length ? drop.sizes : undefined;
+          const selSize = sizeSel[drop.id] ?? 1;
           return (
             <article
-              className={"fd-card" + (active ? " is-active" : "")}
+              className="peek-card"
               key={drop.id}
+              data-index={idx}
+              data-pos={pos}
+              role="listitem"
               aria-roledescription="slide"
-              aria-label={`${i + 1} of ${drops.length}`}
+              aria-label={`${idx + 1} of ${total}`}
               aria-hidden={!active}
+              onClick={(e) => onCardClick(idx, e)}
             >
-              <Link className="fd-card-link" href={"/products/" + drop.slug} prefetch tabIndex={active ? undefined : -1}>
-                <div className="fd-card-media">
-                  <SmartImg
-                    src={drop.image}
-                    alt={drop.title}
-                    className="fd-card-img"
-                    priority={i === 0}
-                    sizes="(max-width: 899px) 78vw, 300px"
-                    widths={[400, 600, 800]}
-                    fallback="/uploads/seed/hero.jpg"
-                  />
-                  {drop.badge && <span className="fd-card-badge">{drop.badge}</span>}
-                  {drop.isNew && !drop.badge && <span className="fd-card-badge">New</span>}
+              <span className="peek-card-badge">
+                {drop.badge || (drop.isNew ? "New" : drop.isBestSeller ? "Bestseller" : "")}
+              </span>
+              <SmartImg
+                src={drop.image}
+                alt={drop.title}
+                className="peek-card-img"
+                priority={idx === 0}
+                sizes="(max-width: 640px) 245px, 280px"
+                widths={[400, 600, 800]}
+                fallback="/uploads/seed/hero.jpg"
+              />
+              <div className="peek-card-overlay">
+                <h3 className="peek-card-title">{drop.title}</h3>
+                <div className="peek-card-price">
+                  <b>৳{drop.price.toLocaleString("en-IN")}</b>
+                  {drop.comparePrice && drop.comparePrice > drop.price && (
+                    <s>৳{drop.comparePrice.toLocaleString("en-IN")}</s>
+                  )}
                 </div>
-                <div className="fd-card-body">
-                  <h3 className="fd-card-title">{drop.title}</h3>
-                  <div className="fd-card-price">
-                    <b>৳{drop.price.toLocaleString("en-IN")}</b>
-                    {drop.comparePrice && drop.comparePrice > drop.price && (
-                      <s>৳{drop.comparePrice.toLocaleString("en-IN")}</s>
-                    )}
+                {sizes && sizes.length > 0 && (
+                  <div className="peek-sizes">
+                    {sizes.map((sz, sIdx) => (
+                      <button
+                        key={sIdx}
+                        type="button"
+                        className={"peek-size-btn" + (sIdx === selSize ? " active" : "")}
+                        onClick={(e) => onSizeClick(drop.id, sIdx, e)}
+                      >
+                        {sz}
+                      </button>
+                    ))}
                   </div>
-                  <span className="fd-card-cta">View drop <span aria-hidden>→</span></span>
-                </div>
-              </Link>
+                )}
+                <Link className="peek-shop-btn" href={"/products/" + drop.slug} onClick={(e) => e.stopPropagation()}>
+                  Shop Now
+                </Link>
+              </div>
             </article>
           );
         })}
       </div>
 
-      <div className="fd-ui">
-        <button className="fd-arrow" aria-label="Previous" onClick={() => goTo(index - 1)} disabled={index === 0}>‹</button>
-        <div className="fd-dots" role="tablist" aria-label="Featured drops">
-          {drops.map((drop, i) => (
+      <div className="peek-controls">
+        <button className="peek-nav-btn" id="peekPrev" aria-label="Previous drop" onClick={goPrev}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
+        <div className="peek-indicators" id="peekIndicators" role="tablist" aria-label="Featured drops">
+          {drops.map((drop, idx) => (
             <button
               key={drop.id}
               type="button"
               role="tab"
-              aria-selected={i === index}
-              aria-label={`Go to drop ${i + 1}`}
-              className={"fd-dot" + (i === index ? " is-active" : "")}
-              onClick={() => goTo(i)}
+              aria-selected={idx === activeIndex}
+              aria-label={`Go to drop ${idx + 1}`}
+              className={"peek-line" + (idx === activeIndex ? " active" : "")}
+              onClick={() => goTo(idx)}
             />
           ))}
         </div>
-        <button className="fd-arrow" aria-label="Next" onClick={() => goTo(index + 1)} disabled={index === drops.length - 1}>›</button>
+        <button className="peek-nav-btn" id="peekNext" aria-label="Next drop" onClick={goNext}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d="M9 18l6-6-6-6" />
+          </svg>
+        </button>
       </div>
     </div>
   );

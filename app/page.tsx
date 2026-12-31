@@ -220,9 +220,14 @@ async function HomeContent() {
       </>
     ),
     "featured-drops": featuredDrops.length ? (
-      <section className="section container section-tight-top" id="featured-drops" key="featured-drops">
-        <Head no="01" eyebrow="Just landed" title="Featured Drops" href="/products" />
-        <FeaturedDropsCarousel drops={featuredDrops} />
+      <section className="featured-drops-section" id="featured-drops" key="featured-drops">
+        <div className="container">
+          <div className="section-header">
+            <span className="eyebrow">01 · Curated Archive</span>
+            <h2 className="section-title">Featured Drops</h2>
+          </div>
+          <FeaturedDropsCarousel drops={featuredDrops} />
+        </div>
       </section>
     ) : null,
     featured: featuredShelf.length ? (
