@@ -4949,3 +4949,19 @@ html.theme-transition *::after {
 }
 .handoff { animation: handoffIn .45s cubic-bezier(.2,.7,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { .handoff { animation: none; } }
+
+/* ---- Product shelves (New Arrivals, Discount Edit): 3 columns, first row only until "View all" ---- */
+.home-main .shelf-grid.shelf-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 12px; }
+@media (min-width: 900px) { .home-main .shelf-grid.shelf-3 { gap: 32px 20px; } }
+.home-main .shelf-grid.shelf-3 > .pcard-cell { flex: initial; min-width: 0; margin: 0; }
+.shelf-3:not(.is-open) > :nth-child(n+4) { display: none; }
+.shelf-3.is-open > :nth-child(n+4) { animation: handoffIn .45s cubic-bezier(.2,.7,.2,1) both; }
+.shelf-more { display: flex; justify-content: center; margin-top: 28px; }
+.shelf-more-btn {
+  border: 1px solid var(--text); background: transparent; color: var(--text);
+  padding: 11px 28px; border-radius: 99px; cursor: pointer;
+  font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+  transition: background .25s ease, color .25s ease;
+}
+.shelf-more-btn:hover, .shelf-more-btn:focus-visible { background: var(--text); color: var(--bg); }
+@media (prefers-reduced-motion: reduce) { .shelf-3.is-open > :nth-child(n+4) { animation: none; } }
