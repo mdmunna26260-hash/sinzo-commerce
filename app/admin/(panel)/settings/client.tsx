@@ -90,7 +90,7 @@ function TestSmsBtn() {
 }
 
 const SECTION_LABELS: Record<string, string> = {
-  hero: "Hero Carousel", values: "Value Props (COD / delivery / returns)", quicklinks: "Category & Section Quick Links",
+  hero: "Hero Carousel", "category-pills": "Category pills (swipeable, below hero)", values: "Value Props (COD / delivery / returns)", quicklinks: "Category & Section Quick Links",
   featured: "Featured Collection", "featured-pants": "Created for you (Pants)", categories: "Shop by Category", discounts: "Discount Products (automatic)",
   promo: "Promo Banner", bestsellers: "Best Sellers", limited: "Limited Availability (live stock)",
   recently: "Recently Viewed (personalised)", testimonials: "Reviews",

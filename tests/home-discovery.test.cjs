@@ -41,7 +41,7 @@ test('legacy layout receives requested order once without losing visibility or o
     .map((id) => ({ id, enabled: id !== 'featured' }));
   const result = mergeHomeSections(old);
   const ids = result.map((section) => section.id);
-  assert.deepEqual(ids.slice(0, 7), ['hero', 'featured-drops', 'featured', 'featured-pants', 'categories', 'discounts', 'testimonials']);
+  assert.deepEqual(ids.slice(0, 8), ['hero', 'category-pills', 'featured-drops', 'featured', 'featured-pants', 'categories', 'discounts', 'testimonials']);
   assert.equal(result.find((x) => x.id === 'featured').enabled, false);
   assert.ok(ids.includes('values') && ids.includes('promo') && ids.includes('bestsellers'));
   assert.ok(!ids.includes('quicklinks'));
@@ -56,8 +56,11 @@ test('homepage hero advances every four seconds', () => {
 
 
 test('default order includes the pants shelf and later merchant reordering is preserved', () => {
-  const primary = ['hero', 'featured-drops', 'featured', 'featured-pants', 'categories', 'discounts', 'testimonials'];
-  assert.deepEqual(mergeHomeSections([]).slice(0, 7).map((x) => x.id), primary);
+  const primary = ['hero', 'category-pills', 'featured-drops', 'featured', 'featured-pants', 'categories', 'discounts', 'testimonials'];
+  assert.deepEqual(mergeHomeSections([]).slice(0, 8).map((x) => x.id), primary);
+  // Featured Drops is off by default; the category pills are on.
+  assert.equal(mergeHomeSections([]).find((x) => x.id === 'featured-drops').enabled, false);
+  assert.equal(mergeHomeSections([]).find((x) => x.id === 'category-pills').enabled, true);
   const custom = [{ id: 'bestsellers', enabled: false }, { id: 'featured-pants', enabled: false }, { id: 'hero', enabled: true }, { id: 'featured', enabled: true }];
   const result = mergeHomeSections(custom);
   assert.deepEqual(result.filter((x) => custom.some((y) => y.id === x.id)), custom);
@@ -124,4 +127,16 @@ test('customer reviews use the shared peek wheel (same motion and controls as Fe
   assert.match(reviews, /<PeekWheel\b/);
   assert.match(wheel, /export default function PeekWheel/);
   assert.equal((wheel.match(/useLayoutEffect\(/g) || []).length, 1);
+});
+
+test('PC product and card images request a higher rung than the layout width alone', () => {
+  const fs = require('node:fs');
+  const src = fs.readFileSync('components/img-src.ts', 'utf8');
+  assert.match(src, /export const PC_IMAGE_BOOST = 1\.5;/);
+  assert.match(src, /\/ 3 \* \$\{PC_IMAGE_BOOST\}/);
+  assert.match(src, /\/ 5 \* \$\{PC_IMAGE_BOOST\}/);
+  assert.match(src, /export const CARD_WIDTHS = \[200, 300, 400, 600, 800, 1000, 1200\];/);
+  assert.match(src, /calc\(\(52vw - 120px\) \* 1\.3\)/);
+  // phones keep the exact layout width
+  assert.match(src, /\(max-width: 899px\) calc\(50vw - 22px\)/);
 });

@@ -4364,36 +4364,39 @@ html.theme-transition *::after {
 .shop-wrap .cat-pills {
   justify-content: safe center;
   align-items: center;
-  gap: 8px;
-  padding: 4px 2px 12px;
-  margin: 10px 0 8px;
+  gap: 6px;
+  /* 6px vertical room keeps the invisible 44px tap area and the focus ring inside the scroller */
+  padding: 6px 2px;
+  margin: 0 0 4px;
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
 }
 .shop-wrap .cat-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  min-height: 44px;
-  padding: 9px 17px;
+  gap: 7px;
+  min-height: 32px;
+  padding: 6px 14px;
   border-radius: 9999px;
   background: transparent;
   border: 1px solid var(--line);
   color: var(--text);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 550;
-  letter-spacing: .075em;
+  letter-spacing: .07em;
   text-transform: uppercase;
   scroll-snap-align: start;
   transition: border-color .2s ease, background-color .2s ease, color .2s ease;
 }
+.shop-wrap .cat-pill::before { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -6px; }
 .shop-wrap .cat-pill-count { color: var(--muted); font-size: 10px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .shop-wrap .cat-pill.active { background: var(--text); border-color: var(--text); color: var(--bg); }
 .shop-wrap .cat-pill.active .cat-pill-count { color: inherit; opacity: .72; }
 .shop-wrap .cat-pill:focus-visible, .shop-wrap .st-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (hover: hover) { .shop-wrap .cat-pill:not(.active):hover, .shop-wrap .st-btn:hover { border-color: var(--text); } }
-.shop-wrap .shop-toolbar { padding: 12px 0; margin-bottom: 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); flex-wrap: nowrap; }
+.shop-wrap .shop-toolbar { padding: 10px 0; margin-bottom: 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); flex-wrap: nowrap; }
 .shop-wrap .st-left { flex: 1 1 auto; min-width: 0; gap: 14px; }
 .shop-wrap .st-count { white-space: nowrap; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
 .shop-wrap .st-btn, .shop-wrap .sort-select {
@@ -4867,6 +4870,7 @@ html.theme-transition *::after {
   transition: transform .42s cubic-bezier(.2,.8,.2,1), width .42s cubic-bezier(.2,.8,.2,1);
   pointer-events: none;
 }
+.shop-wrap .cat-pill-glider { top: 6px; bottom: 6px; }
 @media (prefers-reduced-motion: reduce) {
   .cat-pill-glider, .cat-pills-glide .cat-pill { transition: none; }
 }
@@ -4908,3 +4912,11 @@ html.theme-transition *::after {
 @media (min-width: 1100px) {
   .home-main .shelf-grid > .pcard-cell { flex-basis: calc(25% - 15px); }
 }
+
+/* Home: category pills right under the hero. Swipe on touch, drag with the mouse on PC. */
+.home-cat-pills { padding-top: 22px; padding-bottom: 6px; }
+.home-cat-pills .cat-pills { margin: 0; padding: 4px 2px 6px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; justify-content: flex-start; }
+.home-cat-pills .cat-pill { scroll-snap-align: start; }
+.cat-pills.is-dragging { cursor: grabbing; scroll-snap-type: none; user-select: none; }
+.cat-pills.is-dragging .cat-pill { pointer-events: none; }
+@media (hover: hover) and (pointer: fine) { .cat-pills { cursor: grab; } }

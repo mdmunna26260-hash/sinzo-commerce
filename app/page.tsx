@@ -17,9 +17,11 @@ import SmartImg from "@/components/smart-img";
 import SafeSection from "@/components/safe-section";
 import RecentlyViewedServer from "@/components/recently-viewed-server";
 import ReviewWheel from "@/components/home/review-wheel";
+import CatPills from "@/components/cat-pills";
 import { discountPercent, pickDiscountProducts, pickLimitedProducts, selectHomeShelves } from "@/lib/home-merchandising";
 import { buildHomeHeroSlides } from "@/lib/home-hero";
 import { imgSrc } from "@/components/img-src";
+import { clean } from "@/lib/search";
 import { mergeHomeSections } from "@/lib/home-sections";
 import ShelfReveal from "@/components/shelf-reveal";
 
@@ -189,6 +191,18 @@ async function HomeContent() {
   // active catalogue — layered peeking 4:5 cards right under the hero.
   const featuredDrops = pickFeaturedDrops(featuredProducts, catalogCards, hp, 8);
   const sections: Record<string, React.ReactNode> = {
+    // Swipeable category pills right under the hero (touch swipe, mouse drag on PC).
+    "category-pills": cats.length > 0 ? (
+      <section className="container home-cat-pills" aria-label="Shop by category" key="category-pills">
+        <CatPills
+          activeKey="all"
+          items={[
+            { key: "all", href: "/products", label: "All products", count: null },
+            ...cats.map((c) => ({ key: c.slug, href: "/products?category=" + encodeURIComponent(c.slug), label: clean(c.name), count: null })),
+          ]}
+        />
+      </section>
+    ) : null,
     hero: (
       <>
         {heroSlides.length > 0 && <>
