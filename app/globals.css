@@ -4950,8 +4950,8 @@ html.theme-transition *::after {
 .handoff { animation: handoffIn .45s cubic-bezier(.2,.7,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { .handoff { animation: none; } }
 
-/* ---- Product shelves (New Arrivals, Discount Edit): 2 columns, first 3 rows until "View all" ---- */
-.home-main .shelf-grid.shelf-reveal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 12px; }
+/* ---- Product shelves (New Arrivals, Discount Edit): 3 columns x 2 rows, rest behind "View all" ---- */
+.home-main .shelf-grid.shelf-reveal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 12px; }
 @media (min-width: 900px) { .home-main .shelf-grid.shelf-reveal-grid { gap: 32px 20px; } }
 .home-main .shelf-grid.shelf-reveal-grid > .pcard-cell { flex: initial; min-width: 0; margin: 0; }
 .shelf-reveal-grid:not(.is-open) > :nth-child(n+7) { display: none; }
