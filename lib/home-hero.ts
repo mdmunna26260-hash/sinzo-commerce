@@ -105,7 +105,7 @@ function catalogSlide(product: HeroProduct, image: string): HomeHeroSlide {
    slides — the products are the ones picked in Settings (heroProductIds), in that
    order, falling back to the featured catalogue. If NOTHING is configured at all
    (no slides, no legacy hero image, no product images), still render one default
-   hero so the homepage always has its Shop All Products / View piece buttons.
+   hero so the homepage always has its Shop All Products button.
    No invented campaigns, prices or urgency are introduced. */
 export function buildHomeHeroSlides(homepage: Record<string, unknown> | null | undefined, products: HeroProduct[]): HomeHeroSlide[] {
   const manual = sanitizeHeroSlides(homepage?.heroSlides, false);
@@ -145,7 +145,7 @@ export function buildHomeHeroSlides(homepage: Record<string, unknown> | null | u
   if (result.length) return result;
 
   // nothing configured anywhere → one default hero slide so the homepage always
-  // shows the standard Shop All Products / View piece actions
+  // shows the standard Shop All Products action
   return [{
     id: "default-hero",
     eyebrow: "New season · SINZO",

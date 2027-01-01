@@ -89,11 +89,10 @@ test('mobile category carousel does not auto-advance', () => {
   assert.doesNotMatch(page, /<Carousel[^>]*autoMs=/);
 });
 
-test('hero slides use their own CTA and link, not a hard-coded shop button', () => {
+test('every hero slide shows one fixed Shop All Products button (no second button)', () => {
   const hero = require('node:fs').readFileSync('components/home/hero-carousel.tsx', 'utf8');
-  assert.doesNotMatch(hero, /Shop All Products/);
-  assert.match(hero, /href=\{slide\.href \|\| "\/products"\}[^>]*>\{slide\.cta \|\| "Shop now"\}/);
-  assert.match(hero, /slide\.cta2 &&/);
+  assert.match(hero, /href="\/products" prefetch tabIndex=\{active \? undefined : -1\}>Shop All Products<\/Link>/);
+  assert.doesNotMatch(hero, /cta2|slide\.cta/);
 });
 
 test('carousel hero heights are defined in one place (desktop base + one phone block)', () => {
