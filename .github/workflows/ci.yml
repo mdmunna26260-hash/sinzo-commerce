@@ -26,6 +26,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      # postinstall runs `prisma generate`, which the typecheck needs.
+      # postinstall generates the client from the development (SQLite) schema. Production
+      # (`npm run build`) uses the PostgreSQL schema, and its types differ (e.g. createMany
+      # skipDuplicates). Typecheck must run against the production client, so regenerate it here.
       - run: npm ci
+      - run: npx prisma generate --schema prisma/schema.prod.prisma
       - run: npm run check
