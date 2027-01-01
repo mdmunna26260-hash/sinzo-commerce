@@ -647,7 +647,6 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .pdp { grid-template-columns: 1fr; gap: 30px; padding-top: 20px; }
   .pdp-gallery { position: static; }
   .cart-layout, .checkout-layout { grid-template-columns: 1fr; }
-  .hero-img { height: 56vh; min-height: 380px; }
   .hero-overlay { background: linear-gradient(180deg, transparent 34%, rgba(250,249,247,.68) 80%); align-items: flex-end; }
   .hero-content { padding: 0 24px 36px; max-width: 100%; }
 }
@@ -1130,10 +1129,6 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .pdp-main-img, .thumbs { max-width: 100%; }
   .thumbs button { flex: 0 0 46px; }
   .thumbs img { width: 100%; }
-}
-/* Short phones: hero takes viewport minus header/announcement — CTA always visible */
-@media (max-width: 740px) and (max-height: 820px) {
-  .hero-img { height: calc(100svh - 150px); min-height: 380px; max-height: 560px; }
 }
 /* Android chrome 300ms tap highlight off — cleaner taps */
 a, button, .pcard, .chip, .cat-pill, .size-btn { -webkit-tap-highlight-color: transparent; }
@@ -2809,7 +2804,6 @@ html.theme-transition *::after {
   overflow: hidden;
 }
 .hero-media .hero-img { height: 100%; min-height: 0; max-height: none; }
-@media (max-width: 900px) { .hero-media { height: 56vh; min-height: 380px; } }
 
 @supports (animation-timeline: scroll()) {
   .hero-media {
@@ -3822,9 +3816,16 @@ html.theme-transition *::after {
 /* Phone: a 72vh hero left almost nothing on the first screen, so the whole homepage read
    as one giant image after another. 56vh still shows the product, and the shop starts
    above the fold. */
-@media (max-width: 900px) {
+/* ONE place for the carousel's phone heights (the only rules that size .hero-carousel .hero-media).
+   ≤899: 56vh clamp so the product and the shop link both sit above the fold.
+   ≤700: shorter still, so the headline and shop link sit above the fold on short phones. */
+@media (max-width: 899px) {
   .hero-carousel .hero-media,
   .hero-carousel .hero-media picture { height: clamp(340px, 56vh, 520px); }
+  @media (max-width: 700px) {
+    .hero-carousel .hero-media,
+    .hero-carousel .hero-media picture { height: clamp(365px, 51svh, 420px); min-height: 365px; }
+  }
 }
 .hero-carousel .hero-media { transform: none; animation: none; }
 .hero-carousel .hero-img {
@@ -3876,6 +3877,12 @@ html.theme-transition *::after {
   color: var(--text);
 }
 .peek-carousel-viewport {
+  /* THE pose table for Featured Drops. components/home/featured-drops.tsx reads these back,
+     so change the numbers here only. Offsets in px, scale/opacity/brightness are multipliers. */
+  --pk-x1: 165; --pk-x2: 290;
+  --pk-s1: .84; --pk-s2: .68;
+  --pk-o1: .88; --pk-o2: .5;
+  --pk-b1: .75; --pk-b2: .55;
   position: relative;
   width: 100%;
   max-width: 1200px;
@@ -3980,10 +3987,10 @@ html.theme-transition *::after {
 @media (hover: hover) { .peek-shop-btn:hover { opacity: 0.9; transform: translateY(-1px); } }
 /* --- 5-layer position states --- */
 .peek-card[data-pos="center"] { z-index: 30; transform: translateX(0) scale(1); opacity: 1; filter: brightness(1); }
-.peek-card[data-pos="left-1"] { z-index: 20; transform: translateX(-165px) scale(0.84); opacity: 0.88; filter: brightness(0.75); cursor: pointer; }
-.peek-card[data-pos="right-1"] { z-index: 20; transform: translateX(165px) scale(0.84); opacity: 0.88; filter: brightness(0.75); cursor: pointer; }
-.peek-card[data-pos="left-2"] { z-index: 10; transform: translateX(-290px) scale(0.68); opacity: 0.5; filter: brightness(0.55) blur(1px); cursor: pointer; }
-.peek-card[data-pos="right-2"] { z-index: 10; transform: translateX(290px) scale(0.68); opacity: 0.5; filter: brightness(0.55) blur(1px); cursor: pointer; }
+.peek-card[data-pos="left-1"] { z-index: 20; transform: translateX(calc(var(--pk-x1) * -1px)) scale(var(--pk-s1)); opacity: var(--pk-o1); filter: brightness(var(--pk-b1)); cursor: pointer; }
+.peek-card[data-pos="right-1"] { z-index: 20; transform: translateX(calc(var(--pk-x1) * 1px)) scale(var(--pk-s1)); opacity: var(--pk-o1); filter: brightness(var(--pk-b1)); cursor: pointer; }
+.peek-card[data-pos="left-2"] { z-index: 10; transform: translateX(calc(var(--pk-x2) * -1px)) scale(var(--pk-s2)); opacity: var(--pk-o2); filter: brightness(var(--pk-b2)) blur(1px); cursor: pointer; }
+.peek-card[data-pos="right-2"] { z-index: 10; transform: translateX(calc(var(--pk-x2) * 1px)) scale(var(--pk-s2)); opacity: var(--pk-o2); filter: brightness(var(--pk-b2)) blur(1px); cursor: pointer; }
 .peek-card[data-pos="hidden"] { z-index: 0; transform: translateX(0) scale(0.5); opacity: 0; pointer-events: none; }
 /* Controls & indicators */
 .peek-controls {
@@ -4024,54 +4031,13 @@ html.theme-transition *::after {
 /* Mobile scaling */
 @media (max-width: 640px) {
   .peek-carousel-viewport { height: 430px; }
+  .peek-carousel-viewport { --pk-x1: 110; --pk-x2: 195; --pk-s1: .82; --pk-s2: .65; }
   .peek-card { width: 245px; height: 390px; }
-  .peek-card[data-pos="left-1"] { transform: translateX(-110px) scale(0.82); }
-  .peek-card[data-pos="right-1"] { transform: translateX(110px) scale(0.82); }
-  .peek-card[data-pos="left-2"] { transform: translateX(-195px) scale(0.65); }
-  .peek-card[data-pos="right-2"] { transform: translateX(195px) scale(0.65); }
   .peek-controls { gap: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .peek-card { transition: none; }
 }
-/* Autoplay progress bar: a clear track directly below the hero CTA buttons. The fill
-   grows (scaleX 0→1) across the current slide's interval; on non-active slides the
-   content is already faded out, so only the live slide shows it. */
-.hero-progress {
-  margin-top: 26px;
-  width: 240px;
-  max-width: 64vw;
-  height: 3px;
-  background: rgba(20,20,20,.20);
-  border-radius: 3px;
-  overflow: hidden;
-}
-:root[data-theme="dark"] .hero-progress { background: rgba(248,245,239,.28); }
-.hero-progress-fill {
-  display: block;
-  width: 100%; height: 100%;
-  background: var(--accent, #9a7b4f);
-  border-radius: 3px;
-  transform: scaleX(0);
-  transform-origin: left center;
-}
-.hero-controls {
-  position: absolute;
-  right: max(28px, calc((100vw - var(--container)) / 2 + 24px));
-  bottom: 30px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 8px;
-  border: 1px solid rgba(255,255,255,.5);
-  background: rgba(250,249,247,.82);
-  color: #141414;
-  backdrop-filter: blur(10px);
-}
-/* arrows removed from the hero — dots only, so the glass pill hugs just the dots */
-.hero-controls-dots-only { padding: 9px 14px; }
-.hero-arrow { width: 34px; height: 30px; border: 0; background: transparent; color: inherit; font: 300 23px/1 var(--font-body); cursor: pointer; }
 .home-recently .recent-strip { gap: 16px; padding-bottom: 8px; }
 .home-recently .recent-card { flex-basis: 170px; }
 .home-recently .recent-card img { width: 170px; height: 226px; }
@@ -4079,8 +4045,6 @@ html.theme-transition *::after {
 @media (max-width: 700px) {
   /* shorter hero on phones: was min(670px, 100svh-124px) with min-height 500px → tall blank
      band under the photo on tall screens. Now capped lower so content sits closer. */
-  .hero-carousel .hero-media,
-  .hero-carousel .hero-media picture { height: min(520px, calc(100svh - 210px)); min-height: 400px; }
   .hero-carousel .hero-overlay {
     align-items: flex-end;
     background: linear-gradient(rgba(250,249,247,0) 20%, rgba(250,249,247,.54) 50%, rgba(250,249,247,.76) 78%, var(--bg) 100%) !important;
@@ -4090,8 +4054,6 @@ html.theme-transition *::after {
   .hero-carousel .hero-content p { max-width: 94%; margin-bottom: 20px; }
   .hero-actions { gap: 8px; }
   .hero-actions .btn { min-height: 44px; width: auto; max-width: none; padding-inline: 18px; }
-  .hero-controls { right: 16px; bottom: 16px; gap: 5px; padding: 4px 5px; }
-  .hero-arrow { width: 30px; height: 28px; }
         .home-recently .recent-card { flex-basis: 142px; }
   .home-recently .recent-card img { width: 142px; height: 189px; }
 }
@@ -4475,12 +4437,7 @@ html.theme-transition *::after {
   .shop-wrap .st-btn { padding: 0 10px; }
 }
 
-/* Homepage discovery: shorter mobile hero, quick category links and real 2-up shelves. */
-.home-category-shortcuts { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; padding-top: 14px; padding-bottom: 6px; }
-.home-category-shortcuts::-webkit-scrollbar { display: none; }
-.home-category-shortcuts a { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 17px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); background: var(--card); font-size: 11px; font-weight: 600; letter-spacing: .05em; }
-.home-category-shortcuts a:first-child { background: var(--text); border-color: var(--text); color: var(--bg); }
-.home-category-shortcuts a:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+/* Homepage discovery: shorter mobile hero and real 2-up shelves. */
 .home-main .section { padding-top: 28px; padding-bottom: 34px; }
 .home-main .section-head2 { margin-bottom: 18px; }
 .home-main .shelf-grid { display: grid; }
@@ -4490,7 +4447,6 @@ html.theme-transition *::after {
   .home-main .section-head2 h2 { font-size: clamp(24px, 6vw, 32px); }
 }
 @media (max-width: 700px) {
-  .hero-carousel .hero-media, .hero-carousel .hero-media picture { height: clamp(320px, 46svh, 390px); min-height: 320px; }
   .hero-carousel .hero-content { padding-bottom: 22px; }
   .hero-carousel .hero-content h1 { font-size: clamp(26px, 8vw, 36px); margin: 8px 0 10px; }
   .hero-carousel .hero-content p { font-size: 13px; line-height: 1.4; margin-bottom: 12px; }
@@ -4504,10 +4460,8 @@ html.theme-transition *::after {
 .home-main .shelf-grid .pcard-info { padding: 10px 2px 0; }
 .home-main .shelf-grid .pcard-badges { top: 8px; left: 8px; }
 .home-main .shelf-grid .badge { border-radius: 5px; }
-.home-main .home-category-shortcuts { gap: 8px; }
 .home-main .hero-actions .btn { border-radius: 10px; }
 @media (max-width: 700px) {
-  .home-main .hero-carousel .hero-media, .home-main .hero-carousel .hero-media picture { height: clamp(365px, 51svh, 420px); min-height: 365px; }
   .home-main .hero-actions { display: grid; width: min(230px, 100%); gap: 8px; }
   .home-main .hero-actions .btn { width: 100%; }
 }
@@ -4610,9 +4564,6 @@ html.theme-transition *::after {
 .home-main .shelf-grid { row-gap: 32px; }
 .home-main .shelf-grid .pcard-info { padding-top: 12px; }
 .home-main .merch-context { margin-bottom: 24px; }
-.home-main .home-category-shortcuts { padding-top: 18px; padding-bottom: 8px; }
-.home-main .home-category-shortcuts a { background: transparent; }
-.home-main .home-category-shortcuts a:first-child { background: var(--text); }
 .home-main .hero-carousel .hero-content h1 { letter-spacing: -.025em; }
 @media (max-width: 899px) {
   .home-main .shelf-grid { gap: 26px 12px; }
@@ -4623,7 +4574,6 @@ html.theme-transition *::after {
   .home-main .section { padding-top: 25px; padding-bottom: 31px; }
   .home-main .section-head2 { margin-bottom: 18px; }
   .home-main .merch-context { margin-bottom: 20px; }
-  .home-main .home-category-shortcuts { padding-top: 14px; padding-bottom: 6px; }
   .pcard-meta .pcard-sizes { font-size: 11px; }
 }
 
@@ -4950,10 +4900,7 @@ html.theme-transition *::after {
 .handoff { animation: handoffIn .45s cubic-bezier(.2,.7,.2,1) both; }
 @media (prefers-reduced-motion: reduce) { .handoff { animation: none; } }
 
-/* ---- Product shelves (New Arrivals, Discount Edit): 3 columns x 2 rows, rest behind "View all" ---- */
-.home-main .shelf-grid.shelf-reveal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 12px; }
-@media (min-width: 900px) { .home-main .shelf-grid.shelf-reveal-grid { gap: 32px 20px; } }
-.home-main .shelf-grid.shelf-reveal-grid > .pcard-cell { flex: initial; min-width: 0; margin: 0; }
+/* ---- Product shelves (New Arrivals, Discount Edit): first 6 shown, rest behind "View all" ---- */
 .shelf-reveal-grid:not(.is-open) > :nth-child(n+7) { display: none; }
 .shelf-reveal-grid.is-open > :nth-child(n+7) { animation: handoffIn .45s cubic-bezier(.2,.7,.2,1) both; }
 .shelf-more { display: flex; justify-content: center; margin-top: 28px; }
@@ -4966,9 +4913,19 @@ html.theme-transition *::after {
 .shelf-more-btn:hover, .shelf-more-btn:focus-visible { background: var(--text); color: var(--bg); }
 @media (prefers-reduced-motion: reduce) { .shelf-reveal-grid.is-open > :nth-child(n+7) { animation: none; } }
 
-/* ---- Home product shelves: always a 2-column grid (every breakpoint) ----
-   Overrides the older desktop flex/3-4 column rules for .home-main .shelf-grid. */
+/* ---- Home product shelves: ONE definition per breakpoint, kept at the END of the sheet so no
+   earlier rule can override it. (A previous block here forced 2 columns on desktop too.)
+   Phones (<900px): 2-column grid.
+   Desktop (≥900px): centred rows, 3 per row, 4 per row from 1100px. An incomplete last row
+   stays centred and every card keeps the same width. */
 .home-main .shelf-grid,
 .home-main .shelf-grid.shelf-reveal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 12px; justify-content: stretch; }
-@media (min-width: 900px) { .home-main .shelf-grid, .home-main .shelf-grid.shelf-reveal-grid { gap: 32px 20px; } }
 .home-main .shelf-grid > .pcard-cell { flex: initial; width: auto; min-width: 0; margin: 0; }
+@media (min-width: 900px) {
+  .home-main .shelf-grid,
+  .home-main .shelf-grid.shelf-reveal-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 32px 20px; }
+  .home-main .shelf-grid > .pcard-cell { flex: 0 0 calc(33.333333% - 13.333333px); min-width: 0; margin: 0; }
+}
+@media (min-width: 1100px) {
+  .home-main .shelf-grid > .pcard-cell { flex-basis: calc(25% - 15px); }
+}

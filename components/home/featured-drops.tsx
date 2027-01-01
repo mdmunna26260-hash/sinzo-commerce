@@ -13,10 +13,24 @@ type Pos = "center" | "left-1" | "right-1" | "left-2" | "right-2" | "hidden";
    under the finger; on release it keeps spinning with the swipe's momentum, so a fast flick
    travels further and ends sooner-but-faster. Every card that passes the centre is a detent:
    a short vibration whose strength follows how fast the wheel is turning. The pose table
-   below mirrors the data-pos CSS rules in globals.css (which still apply to the overlay). */
+   The pose numbers are NOT kept here. They live once, in globals.css, as --pk-* custom
+   properties on .peek-carousel-viewport (overridden at ≤640px). readPose() reads them back,
+   so the drag maths, the inline poses and the CSS data-pos fallback always agree. */
 
-const DESKTOP = { x: [0, 165, 290], scale: [1, 0.84, 0.68], opacity: [1, 0.88, 0.5], brightness: [1, 0.75, 0.55], step: 165 };
-const MOBILE = { x: [0, 110, 195], scale: [1, 0.82, 0.65], opacity: [1, 0.88, 0.5], brightness: [1, 0.75, 0.55], step: 110 };
+type Pose = { x: number[]; scale: number[]; opacity: number[]; brightness: number[]; step: number };
+
+const readPose = (el: HTMLElement | null): Pose => {
+  const cs = el ? getComputedStyle(el) : null;
+  const n = (name: string) => parseFloat(cs?.getPropertyValue(name) ?? "") || 0;
+  const x1 = n("--pk-x1");
+  return {
+    x: [0, x1, n("--pk-x2")],
+    scale: [1, n("--pk-s1"), n("--pk-s2")],
+    opacity: [1, n("--pk-o1"), n("--pk-o2")],
+    brightness: [1, n("--pk-b1"), n("--pk-b2")],
+    step: x1 || 1,
+  };
+};
 
 const sample = (values: number[], a: number) => {
   const i = Math.min(1, Math.floor(a));
@@ -24,7 +38,7 @@ const sample = (values: number[], a: number) => {
   return values[i] + (values[i + 1] - values[i]) * f;
 };
 
-function poseFor(d: number, t: typeof DESKTOP) {
+function poseFor(d: number, t: Pose) {
   const a = Math.abs(d);
   const sign = d < 0 ? -1 : 1;
   const z = Math.max(0, Math.round(30 - a * 10));
@@ -42,13 +56,14 @@ export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[]
   const total = drops.length;
   const [activeIndex, setActiveIndex] = useState(0);
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const pose = useRef<Pose>(readPose(null));
 
   // continuous wheel position, in cards
   const rot = useRef(0);
   const raf = useRef<number | null>(null);
   const lastPaint = useRef({ t: 0, r: 0 });
   const lastDetent = useRef(0);
-  const mobile = useRef(false);
   const reducedMotion = useRef(false);
 
   // drag state
@@ -65,7 +80,7 @@ export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[]
     if (!total) return;
     const now = performance.now();
     const r = rot.current;
-    const t = mobile.current ? MOBILE : DESKTOP;
+    const t = pose.current;
     for (let idx = 0; idx < total; idx += 1) {
       const el = cardRefs.current[idx];
       if (!el) continue;
@@ -129,9 +144,10 @@ export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[]
   }, [total, spinTo]);
 
   useLayoutEffect(() => {
+    // re-read the CSS pose whenever the breakpoint (where the --pk-* values change) or motion setting changes
     const big = window.matchMedia("(max-width: 640px)");
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => { mobile.current = big.matches; reducedMotion.current = motion.matches; paint(); };
+    const sync = () => { pose.current = readPose(viewportRef.current); reducedMotion.current = motion.matches; paint(); };
     sync();
     big.addEventListener?.("change", sync);
     motion.addEventListener?.("change", sync);
@@ -174,8 +190,7 @@ export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[]
     }
     const now = performance.now();
     samples.current = [...samples.current.filter((s) => now - s.t < 110), { t: now, x: e.clientX }];
-    const step = mobile.current ? MOBILE.step : DESKTOP.step;
-    rot.current = dragStartRot.current - dx / step;
+    rot.current = dragStartRot.current - dx / pose.current.step;
     paint();
   };
 
@@ -188,8 +203,7 @@ export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[]
     const dtMs = first && last ? Math.max(1, last.t - first.t) : 1;
     // px per ms at release; a quick flick has a high value, a slow drag ~0
     const v = first && last && performance.now() - last.t < 120 ? (last.x - first.x) / dtMs : 0;
-    const step = mobile.current ? MOBILE.step : DESKTOP.step;
-    const momentumCards = -(v * 280) / step;             // how far the swipe keeps travelling
+    const momentumCards = -(v * 280) / pose.current.step;             // how far the swipe keeps travelling
     const target = Math.round(rot.current + momentumCards);
     const distance = Math.abs(target - rot.current);
     const duration = Math.min(1400, Math.max(360, 420 + distance * 90 - Math.abs(v) * 60));
@@ -224,6 +238,7 @@ export default function FeaturedDropsCarousel({ drops }: { drops: FeaturedDrop[]
     <div
       className="peek-carousel-viewport"
       id="peekViewport"
+      ref={viewportRef}
       aria-roledescription="carousel"
       aria-label="Featured drops"
       onPointerDown={onPointerDown}

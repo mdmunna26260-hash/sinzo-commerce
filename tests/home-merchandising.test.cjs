@@ -57,11 +57,13 @@ test('all merchandising shelves fill up to eight, preferring fresh products and 
   assert.equal(new Set(result.bestsellers.map(x => x.id)).size, 8);
 });
 
-test('collection candidate filtering happens before the cap and winter is capped at eight', () => {
+test('collection candidate filtering happens before the cap; reviews are capped; no unused winter query', () => {
   const fs = require('node:fs');
   const page = fs.readFileSync('app/page.tsx', 'utf8');
   assert.match(page, /const collectionProducts = \{[\s\S]*?status: "ACTIVE"[\s\S]*?variants: \{ some: \{ stock: \{ gt: 0 \} \} \}[\s\S]*?take: 24/);
   assert.equal((page.match(/include: \{ products: collectionProducts \}/g) || []).length, 3);
-  assert.match(page, /const winterProducts[\s\S]*?take: 8/);
+  // unused winter query was removed: it ran on every revalidation and nothing rendered it
+  assert.doesNotMatch(page, /winterProducts|winterCatIds/);
+  assert.match(page, /take: HOME_REVIEW_LIMIT/);
   assert.match(fs.readFileSync('components/recently-viewed-server.tsx', 'utf8'), /slice\(0, homepage \? 8 : 6\)/);
 });

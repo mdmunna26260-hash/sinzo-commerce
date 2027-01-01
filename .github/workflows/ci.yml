@@ -1,0 +1,34 @@
+name: CI
+
+# Runs the repository's own checks on every pull request and on pushes to main.
+# `npm run check` = TypeScript typecheck + unit regressions + touch/gesture audit.
+# Needs no database or running server. The API/smoke suites need a seeded DB and stay local.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # postinstall generates the client from the development (SQLite) schema. Production
+      # (`npm run build`) uses the PostgreSQL schema, and its types differ (e.g. createMany
+      # skipDuplicates). Typecheck must run against the production client, so regenerate it here.
+      - run: npm ci
+      - run: npx prisma generate --schema prisma/schema.prod.prisma
+      - run: npm run check

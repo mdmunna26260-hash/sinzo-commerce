@@ -148,7 +148,7 @@ Prisma client instead of replacing it with demo data.
   `SESSION_SECRET`) in the **runtime** environment. Build context excludes local env/DB/session
   files. Rotate any credentials previously committed to the workflow, including history.
 
-Latest audit results and verification limits are in **[FIX-LOG.md](./FIX-LOG.md), §19**.
+Latest audit results and verification limits are in **[docs/FIX-LOG.md](docs/FIX-LOG.md), §19**.
 
 
 ### Abandoned checkout recovery
@@ -157,5 +157,5 @@ Secure, cross-browser cart restore and the authenticated recovery worker are now
 implemented. **Automation is off by default.** Apply the reviewed schema update,
 configure SMTP/site URL and a strong runtime `CRON_SECRET`, then enable the Marketing
 setting and start the scheduler. See [recovery setup and testing](docs/ABANDONED-CART-RECOVERY.md)
-and `FIX-LOG.md` §22. Recovery mutations read fresh pricing/coupon settings; old
+and `docs/FIX-LOG.md` §22. Recovery mutations read fresh pricing/coupon settings; old
 SKU-less drafts require the customer to rebuild checkout rather than guessing stock.
