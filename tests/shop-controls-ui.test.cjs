@@ -14,7 +14,8 @@ test('category navigation retains counts and actual filtered destinations', () =
   assert.match(page, /countMap\.get\(c\.id\)/);
   assert.match(pills, /<nav ref=\{navRef\} className=\"cat-pills cat-pills-glide\" aria-label=\"Product categories\">/);
   assert.match(pills, /aria-current=\{active \? "page" : undefined\}/);
-  assert.match(css, /\.shop-wrap \.cat-pill\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(css, /\.shop-wrap \.cat-pill\s*\{[^}]*min-height:\s*32px/s);
+  assert.match(css, /\.shop-wrap \.cat-pill::before\s*\{[^}]*top:\s*-6px/s); // invisible 44px tap area
   assert.match(css, /\.shop-wrap \.cat-pill\s*\{[^}]*border-radius:\s*9999px/s);
 });
 
