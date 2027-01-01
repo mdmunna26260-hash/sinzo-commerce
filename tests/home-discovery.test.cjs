@@ -77,10 +77,38 @@ test('pants shelf uses a selected collection and has an admin collection picker'
   assert.match(fs.readFileSync('app/admin/(panel)/catalog/client.tsx', 'utf8'), /id="collections"/);
 });
 
-test('category shortcuts use real categories and honour visibility', () => {
+test('homepage has one category navigation: the Shop by Category section (no duplicate pill row)', () => {
   const page = require('node:fs').readFileSync('app/page.tsx', 'utf8');
-  assert.match(page, /section\.id === "categories" && section\.enabled/);
-  assert.match(page, /className="home-category-shortcuts container"/);
-  assert.match(page, /encodeURIComponent\(cat\.slug\)/);
-  assert.match(page, /!sectionCfg\.some\(\(section\) => section\.id === "hero" && section\.enabled\) && categoryShortcuts/);
+  assert.doesNotMatch(page, /home-category-shortcuts/);
+  assert.match(page, /categories: \(\n\s*<section className="section container" id="shop-categories"/);
+  assert.match(page, /Head no="04" eyebrow="Browse" title="Shop by Category"/);
+});
+
+test('mobile category carousel does not auto-advance', () => {
+  const page = require('node:fs').readFileSync('app/page.tsx', 'utf8');
+  assert.doesNotMatch(page, /<Carousel[^>]*autoMs=/);
+});
+
+test('hero slides use their own CTA and link, not a hard-coded shop button', () => {
+  const hero = require('node:fs').readFileSync('components/home/hero-carousel.tsx', 'utf8');
+  assert.doesNotMatch(hero, /Shop All Products/);
+  assert.match(hero, /href=\{slide\.href \|\| "\/products"\}[^>]*>\{slide\.cta \|\| "Shop now"\}/);
+  assert.match(hero, /slide\.cta2 &&/);
+});
+
+test('carousel hero heights are defined in one place (desktop base + one phone block)', () => {
+  const css = require('node:fs').readFileSync('app/globals.css', 'utf8');
+  const heightRules = css.match(/hero-carousel \.hero-media[^{}]*\{[^{}]*height: [^;]+;/g) || [];
+  // base (desktop), ≤899 tier, ≤700 tier: nothing else may size the carousel
+  assert.equal(heightRules.length, 3, heightRules.join('\n'));
+  assert.doesNotMatch(css, /\.home-main \.hero-carousel \.hero-media/);
+});
+
+test('desktop product shelves are multi-column rows, phones stay 2 columns', () => {
+  const css = require('node:fs').readFileSync('app/globals.css', 'utf8');
+  const finalBlock = css.slice(css.lastIndexOf('Home product shelves: ONE definition'));
+  assert.match(finalBlock, /@media \(min-width: 900px\) \{[\s\S]*display: flex;[\s\S]*flex-wrap: wrap;/);
+  assert.match(finalBlock, /@media \(min-width: 1100px\) \{[\s\S]*flex-basis: calc\(25% - 15px\)/);
+  assert.doesNotMatch(css, /\.home-main \.shelf-grid\.shelf-reveal-grid \{ display: grid; grid-template-columns: repeat\(3/);
+  assert.match(finalBlock.split('@media (min-width: 900px)')[0], /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
 });

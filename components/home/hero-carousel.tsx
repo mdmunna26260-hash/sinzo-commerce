@@ -146,9 +146,13 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
                     {slide.eyebrow && <div className="eyebrow">{slide.eyebrow}</div>}
                     <h1>{slide.title}</h1>
                     {slide.subtitle && <p>{slide.subtitle}</p>}
+                    {/* Each slide's own CTA (from Settings or the catalogue piece it features).
+                        Slides with no custom CTA keep the generic "Shop now" fallback. */}
                     <div className="hero-actions">
-                      {/* every slide shows the Shop All Products action */}
-                      <Link className="btn" href="/products" prefetch tabIndex={active ? undefined : -1}>Shop All Products</Link>
+                      <Link className="btn" href={slide.href || "/products"} prefetch tabIndex={active ? undefined : -1}>{slide.cta || "Shop now"}</Link>
+                      {slide.cta2 && (
+                        <Link className="btn btn-ghost" href={slide.href2 || slide.href || "/products"} prefetch tabIndex={active ? undefined : -1}>{slide.cta2}</Link>
+                      )}
                     </div>
                   </div>
                 </div>
