@@ -4965,3 +4965,10 @@ html.theme-transition *::after {
 }
 .shelf-more-btn:hover, .shelf-more-btn:focus-visible { background: var(--text); color: var(--bg); }
 @media (prefers-reduced-motion: reduce) { .shelf-reveal-grid.is-open > :nth-child(n+7) { animation: none; } }
+
+/* ---- Home product shelves: always a 2-column grid (every breakpoint) ----
+   Overrides the older desktop flex/3-4 column rules for .home-main .shelf-grid. */
+.home-main .shelf-grid,
+.home-main .shelf-grid.shelf-reveal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 12px; justify-content: stretch; }
+@media (min-width: 900px) { .home-main .shelf-grid, .home-main .shelf-grid.shelf-reveal-grid { gap: 32px 20px; } }
+.home-main .shelf-grid > .pcard-cell { flex: initial; width: auto; min-width: 0; margin: 0; }
