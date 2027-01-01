@@ -6,6 +6,7 @@ import SmartImg from "@/components/smart-img";
 import { useRailSwipe } from "@/components/swipe-rail";
 import { imgSrc } from "@/components/img-src";
 import type { HomeHeroSlide } from "@/lib/home-hero";
+import { tick } from "@/components/haptics";
 
 function mobileSrcSet(src: string): string | undefined {
   if (!src) return undefined;
@@ -109,7 +110,10 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
         onScroll={() => {
           const element = rail.node.current;
           if (!element) return;
-          setIndex(Math.min(slides.length - 1, Math.max(0, Math.round(element.scrollLeft / Math.max(1, element.clientWidth)))));
+          const next = Math.min(slides.length - 1, Math.max(0, Math.round(element.scrollLeft / Math.max(1, element.clientWidth))));
+          // a user swipe landing on a new slide is a detent; autoplay/arrow/dot goTo() already set indexRef
+          if (next !== indexRef.current) tick();
+          setIndex(next);
         }}
       >
         {slides.map((slide, slideIndex) => {

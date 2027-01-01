@@ -1,3 +1,4 @@
+import CatPills from "@/components/cat-pills";
 import { db } from "@/lib/db";
 import { getSettings, publicSettings } from "@/lib/settings";
 import { getCategories } from "@/lib/catalog";
@@ -93,22 +94,22 @@ export default async function ProductsPage(props: { searchParams: Promise<SP> })
 
         {/* quick category pills — always visible, never re-loads */}
         <div className="shop-category-rail">
-        <nav className="cat-pills" aria-label="Product categories">
-          <Link className={"cat-pill" + (!sp.category ? " active" : "")} href={qpill(undefined)} aria-current={!sp.category ? "page" : undefined}>
-            <span>All</span>{activeTotal > 0 && <span className="cat-pill-count">{activeTotal}</span>}
-          </Link>
-          {cats.map((c) => (
-            <Link key={c.slug} className={"cat-pill" + (resolvedCat === c.slug ? " active" : "")} href={qpill(c.slug)} aria-current={resolvedCat === c.slug ? "page" : undefined}>
-              <span>{clean(c.name)}</span><span className="cat-pill-count">{countMap.get(c.id) || 0}</span>
-            </Link>
-          ))}
-        </nav>
+        <CatPills
+          activeKey={!sp.category ? "all" : (resolvedCat || "")}
+          items={[
+            { key: "all", href: qpill(undefined), label: "All", count: activeTotal > 0 ? activeTotal : null },
+            ...cats.map((c) => ({ key: c.slug, href: qpill(c.slug), label: clean(c.name), count: countMap.get(c.id) || 0 })),
+          ]}
+        />
         </div>
 
         {/* Only the RESULTS area enters a loading state when filters/search/sort
             change — header, pills, filter controls all stay mounted (no flash). */}
         <Suspense key={JSON.stringify(sp)} fallback={<ResultsFallback />}>
-          <Results sp={{ ...sp, category: resolvedCat || undefined }} unknownCategory={catUnknown} cats={cats} sizes={allSizes} />
+          {/* handoff: the real results fade in as the skeleton is replaced */}
+          <div className="handoff">
+            <Results sp={{ ...sp, category: resolvedCat || undefined }} unknownCategory={catUnknown} cats={cats} sizes={allSizes} />
+          </div>
         </Suspense>
       </div>
       <Footer cfg={{ ...cfg, _nav: { categories: navCats(cats) } }} />

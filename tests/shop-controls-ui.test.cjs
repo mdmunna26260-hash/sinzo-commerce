@@ -7,11 +7,13 @@ const filters = fs.readFileSync('components/filters.tsx','utf8');
 const css = fs.readFileSync('app/globals.css','utf8');
 
 test('category navigation retains counts and actual filtered destinations', () => {
-  assert.match(page, /<nav className="cat-pills" aria-label="Product categories">/);
-  assert.match(page, /href=\{qpill\(c\.slug\)\}/);
-  assert.match(page, /href=\{qpill\(undefined\)\}/);
+  const pills = fs.readFileSync('components/cat-pills.tsx','utf8');
+  assert.match(page, /<CatPills\b/);
+  assert.match(page, /href: qpill\(c\.slug\)/);
+  assert.match(page, /href: qpill\(undefined\)/);
   assert.match(page, /countMap\.get\(c\.id\)/);
-  assert.match(page, /aria-current=\{resolvedCat === c\.slug \? "page" : undefined\}/);
+  assert.match(pills, /<nav ref=\{navRef\} className=\"cat-pills cat-pills-glide\" aria-label=\"Product categories\">/);
+  assert.match(pills, /aria-current=\{active \? "page" : undefined\}/);
   assert.match(css, /\.shop-wrap \.cat-pill\s*\{[^}]*min-height:\s*44px/s);
   assert.match(css, /\.shop-wrap \.cat-pill\s*\{[^}]*border-radius:\s*9999px/s);
 });
