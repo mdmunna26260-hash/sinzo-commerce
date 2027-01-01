@@ -143,10 +143,8 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
                     <h1>{slide.title}</h1>
                     {slide.subtitle && <p>{slide.subtitle}</p>}
                     <div className="hero-actions">
-                      {/* every slide shows the same two actions: Shop All Products
-                          + View piece (this slide's own target) */}
+                      {/* every slide shows the Shop All Products action */}
                       <Link className="btn" href="/products" prefetch tabIndex={active ? undefined : -1}>Shop All Products</Link>
-                      <Link className="btn btn-ghost" href={slide.href2 || slide.href || "/products"} prefetch tabIndex={active ? undefined : -1}>{slide.cta2 || "View piece"}</Link>
                     </div>
                   </div>
                 </div>
