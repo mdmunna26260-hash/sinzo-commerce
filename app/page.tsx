@@ -21,6 +21,7 @@ import { discountPercent, pickDiscountProducts, pickLimitedProducts, selectHomeS
 import { buildHomeHeroSlides } from "@/lib/home-hero";
 import { imgSrc } from "@/components/img-src";
 import { mergeHomeSections } from "@/lib/home-sections";
+import ShelfReveal from "@/components/shelf-reveal";
 
 /* ISR: the page is cached and re-rendered in the background, so a visitor never waits for
    the database. 60s keeps stock badges and the featured collection current; cart and
@@ -43,8 +44,15 @@ function Head({ no, eyebrow, title, href }: { no: string; eyebrow: string; title
   );
 }
 
-function ProductShelf({ products }: { products: any[] }) {
+function ProductShelf({ products, reveal, id }: { products: any[]; reveal?: boolean; id?: string }) {
   if (!products.length) return null;
+  if (reveal) {
+    return (
+      <ShelfReveal count={products.length} initial={3} id={id || "shelf-" + products[0].id}>
+        {products.map((product: any, index: number) => <ProductCard key={product.id} p={product} rd={index % 3} />)}
+      </ShelfReveal>
+    );
+  }
   return (
     <div className="grid grid-4 shelf-grid">
       {products.map((product: any, index: number) => <ProductCard key={product.id} p={product} rd={index % 4} />)}
@@ -232,8 +240,8 @@ async function HomeContent() {
     ) : null,
     featured: featuredShelf.length ? (
       <section className="section container section-tight-top" id="new-arrivals" key="featured">
-        <Head no="02" eyebrow="Created for you" title={featuredCol?.title || "New Arrivals"} href={"/collections/" + featuredSlug} />
-        <ProductShelf products={featuredShelf} />
+        <Head no="02" eyebrow="Created for you" title={featuredCol?.title || "New Arrivals"} />
+        <ProductShelf products={featuredShelf} reveal id="new-arrivals-grid" />
       </section>
     ) : null,
     "featured-pants": pantsCol && pantsShelf.length ? (
@@ -261,12 +269,12 @@ async function HomeContent() {
     discounts: discountProducts.length ? (
       <section className="section merch-section merch-sale" id="offers" key="discounts">
         <div className="container">
-          <Head no="05" eyebrow="Selected reductions" title="The Discount Edit" href="/products?onsale=1" />
+          <Head no="05" eyebrow="Selected reductions" title="The Discount Edit" />
           <div className="merch-context" aria-label="Discount collection summary">
             <span>Live catalogue offers · prices applied automatically</span>
             <strong>Up to {biggestDiscount}% off</strong>
           </div>
-          <ProductShelf products={discountProducts} />
+          <ProductShelf products={discountProducts} reveal id="discount-edit-grid" />
         </div>
       </section>
     ) : null,
