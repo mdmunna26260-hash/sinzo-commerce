@@ -1168,7 +1168,7 @@ a, button, [role="button"], label, summary, input, select, textarea,
 /* Categories mobile: max 4 cards per swipe slide, ALWAYS a strict 2×2 grid.
    Every slide is the same height (two rows of equal 4:5 tiles), cards are identical
    in size, and the pagination sits directly under the grid. Desktop grid is untouched. */
-.cat-row-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cat-row-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 160px)); justify-content: center; gap: 8px; }
 .cat-row-4 .ctile { aspect-ratio: 4 / 5; width: 100%; }
 /* tiles are ~190px wide inside the mobile swipe row, but the label was built for a full-width
    desktop tile: 60/24px padding + a 24px heading ate half the card. Scale it down there only. */
