@@ -41,22 +41,22 @@ test('legacy layout receives requested order once without losing visibility or o
     .map((id) => ({ id, enabled: id !== 'featured' }));
   const result = mergeHomeSections(old);
   const ids = result.map((section) => section.id);
-  assert.deepEqual(ids.slice(0, 7), ['hero', 'featured', 'featured-pants', 'categories', 'discounts', 'testimonials', 'limited']);
+  assert.deepEqual(ids.slice(0, 7), ['hero', 'featured-drops', 'featured', 'featured-pants', 'categories', 'discounts', 'testimonials']);
   assert.equal(result.find((x) => x.id === 'featured').enabled, false);
   assert.ok(ids.includes('values') && ids.includes('promo') && ids.includes('bestsellers'));
   assert.ok(!ids.includes('quicklinks'));
   assert.ok(ids.indexOf('recently') > ids.indexOf('limited'));
 });
 
-test('homepage hero gives mobile shoppers six seconds to read each slide', () => {
+test('homepage hero advances every four seconds', () => {
   const fs = require('node:fs');
   const page = fs.readFileSync('app/page.tsx', 'utf8');
-  assert.match(page, /<HeroCarousel\b[^>]*intervalMs=\{6000\}/);
+  assert.match(page, /<HeroCarousel\b[^>]*intervalMs=\{4000\}/);
 });
 
 
 test('default order includes the pants shelf and later merchant reordering is preserved', () => {
-  const primary = ['hero', 'featured', 'featured-pants', 'categories', 'discounts', 'testimonials', 'limited'];
+  const primary = ['hero', 'featured-drops', 'featured', 'featured-pants', 'categories', 'discounts', 'testimonials'];
   assert.deepEqual(mergeHomeSections([]).slice(0, 7).map((x) => x.id), primary);
   const custom = [{ id: 'bestsellers', enabled: false }, { id: 'featured-pants', enabled: false }, { id: 'hero', enabled: true }, { id: 'featured', enabled: true }];
   const result = mergeHomeSections(custom);

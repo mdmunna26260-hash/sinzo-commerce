@@ -6,6 +6,7 @@ import SmartImg from "@/components/smart-img";
 import { useRailSwipe } from "@/components/swipe-rail";
 import { imgSrc } from "@/components/img-src";
 import type { HomeHeroSlide } from "@/lib/home-hero";
+import { tick } from "@/components/haptics";
 
 function mobileSrcSet(src: string): string | undefined {
   if (!src) return undefined;
@@ -109,7 +110,10 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
         onScroll={() => {
           const element = rail.node.current;
           if (!element) return;
-          setIndex(Math.min(slides.length - 1, Math.max(0, Math.round(element.scrollLeft / Math.max(1, element.clientWidth)))));
+          const next = Math.min(slides.length - 1, Math.max(0, Math.round(element.scrollLeft / Math.max(1, element.clientWidth))));
+          // a user swipe landing on a new slide is a detent; autoplay/arrow/dot goTo() already set indexRef
+          if (next !== indexRef.current) tick();
+          setIndex(next);
         }}
       >
         {slides.map((slide, slideIndex) => {
@@ -143,10 +147,8 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
                     <h1>{slide.title}</h1>
                     {slide.subtitle && <p>{slide.subtitle}</p>}
                     <div className="hero-actions">
-                      {/* every slide shows the same two actions: Shop All Products
-                          + View piece (this slide's own target) */}
+                      {/* every slide shows the Shop All Products action */}
                       <Link className="btn" href="/products" prefetch tabIndex={active ? undefined : -1}>Shop All Products</Link>
-                      <Link className="btn btn-ghost" href={slide.href2 || slide.href || "/products"} prefetch tabIndex={active ? undefined : -1}>{slide.cta2 || "View piece"}</Link>
                     </div>
                   </div>
                 </div>
@@ -156,26 +158,6 @@ export default function HeroCarousel({ slides, intervalMs = 6_000, overlay = tru
         })}
       </div>
 
-      {/* slide dots: plain clickable navigation (the autoplay progress lives in the
-          bar under the CTA buttons, not in the dots) */}
-      {slides.length > 1 && (
-        <div className="hero-dots-wrap">
-          <div className="hero-dots" role="tablist" aria-label="Hero slides">
-            {slides.map((slide, i) => (
-              <button
-                key={slide.id}
-                type="button"
-                role="tab"
-                aria-selected={i === index}
-                aria-label={`Go to slide ${i + 1}`}
-                className={"hero-dot" + (i === index ? " is-active" : "")}
-                onClick={() => goTo(i)}
-              />
-            ))}
-          </div>
-          <div className="hero-count" aria-hidden="true"><b>{String(index + 1).padStart(2, "0")}</b><span />{String(slides.length).padStart(2, "0")}</div>
-        </div>
-      )}
     </section>
   );
 }

@@ -1168,8 +1168,12 @@ a, button, [role="button"], label, summary, input, select, textarea,
 /* Categories mobile: max 4 cards per swipe slide, ALWAYS a strict 2×2 grid.
    Every slide is the same height (two rows of equal 4:5 tiles), cards are identical
    in size, and the pagination sits directly under the grid. Desktop grid is untouched. */
-.cat-row-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.cat-row-4 .ctile { aspect-ratio: 4 / 5; width: 100%; }
+.cat-row-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cat-row-4 .ctile { aspect-ratio: 3 / 4; width: 100%; }
+/* 4 tiles in one row on phones: tiny labels, description hidden to save space */
+.cat-row-4 .ctile-label { padding: 24px 6px 8px; }
+.cat-row-4 .ctile-label h3 { font-size: 11px; line-height: 1.2; letter-spacing: .02em; }
+.cat-row-4 .ctile-label span { display: none; }
 /* tiles are ~190px wide inside the mobile swipe row, but the label was built for a full-width
    desktop tile: 60/24px padding + a 24px heading ate half the card. Scale it down there only. */
 @media (max-width: 899px) {
@@ -1177,7 +1181,7 @@ a, button, [role="button"], label, summary, input, select, textarea,
   .ctile-label h3 { font-size: 17px; }
   .ctile-label span { font-size: 10px; }
 }
-@media (max-width: 360px) { .cat-row-4 { gap: 8px; } }
+@media (max-width: 360px) { .cat-row-4 { gap: 5px; } }
 
 /* ---------- Size chart: mobile = FULLSCREEN, image fits viewport exactly ---------- */
 .sizechart-bg { padding: 0; }
@@ -2144,7 +2148,6 @@ h1, h2, h3 { text-wrap: balance; }
 /* Hero in dark mode uses the DARK scrim + light text (see the hero block above:
    :root[data-theme="dark"] .hero-overlay / .hero-content h1 / p). The old rules here
    forced #141414 text in dark mode — invisible on the dark scrim on desktop. Removed. */
-:root[data-theme="dark"] .hero-count { color: #f8f5ef; }
 
 /* Smooth theme switch: class is added for ~450ms on toggle (theme-toggle.tsx).
    Scoped to the transition window so hover/reveal animations stay normal. */
@@ -3974,7 +3977,7 @@ html.theme-transition *::after {
   text-decoration: none;
   transition: transform 0.2s ease, opacity 0.2s ease;
 }
-.peek-shop-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+@media (hover: hover) { .peek-shop-btn:hover { opacity: 0.9; transform: translateY(-1px); } }
 /* --- 5-layer position states --- */
 .peek-card[data-pos="center"] { z-index: 30; transform: translateX(0) scale(1); opacity: 1; filter: brightness(1); }
 .peek-card[data-pos="left-1"] { z-index: 20; transform: translateX(-165px) scale(0.84); opacity: 0.88; filter: brightness(0.75); cursor: pointer; }
@@ -4069,45 +4072,6 @@ html.theme-transition *::after {
 /* arrows removed from the hero — dots only, so the glass pill hugs just the dots */
 .hero-controls-dots-only { padding: 9px 14px; }
 .hero-arrow { width: 34px; height: 30px; border: 0; background: transparent; color: inherit; font: 300 23px/1 var(--font-body); cursor: pointer; }
-.hero-dots { display: flex; gap: 6px; align-items: center; }
-/* Slide dots: plain clickable navigation. The autoplay progress is shown by the
-   bar under the CTA buttons, not in the dots. */
-.hero-dots button {
-  width: 26px; height: 3px; padding: 0;
-  border: 0; border-radius: 2px;
-  background: rgba(20,20,20,.22);
-  transition: width .3s ease, background .3s ease;
-  cursor: pointer;
-}
-:root[data-theme="dark"] .hero-dots button { background: rgba(248,245,239,.28); }
-.hero-dots button.is-active { width: 46px; background: #141414; }
-:root[data-theme="dark"] .hero-dots button.is-active { background: #f8f5ef; }
-@media (prefers-reduced-motion: reduce) {
-  .hero-dots button, .hero-dots button.is-active { transition: none; }
-}
-/* Dots + count share one row: dots right-aligned, count left-aligned */
-.hero-dots-wrap {
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  z-index: 4;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 max(28px, calc((100vw - var(--container)) / 2 + 48px)) 34px;
-  pointer-events: none;
-}
-.hero-dots-wrap > * { pointer-events: auto; }
-/* The count sits left of the dots row inside .hero-dots-wrap (no longer absolutely
-   positioned — the wrap positions the row; the count just aligns to the left edge) */
-.hero-count {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #141414;
-  font-size: 10px;
-  letter-spacing: .14em;
-}
-.hero-count b { font-size: 12px; font-weight: 650; }
-.hero-count span { width: 32px; height: 1px; background: currentColor; opacity: .45; }
-
 .home-recently .recent-strip { gap: 16px; padding-bottom: 8px; }
 .home-recently .recent-card { flex-basis: 170px; }
 .home-recently .recent-card img { width: 170px; height: 226px; }
@@ -4128,10 +4092,6 @@ html.theme-transition *::after {
   .hero-actions .btn { min-height: 44px; width: auto; max-width: none; padding-inline: 18px; }
   .hero-controls { right: 16px; bottom: 16px; gap: 5px; padding: 4px 5px; }
   .hero-arrow { width: 30px; height: 28px; }
-  .hero-dots button { width: 13px; height: 2px; }
-  .hero-dots button.is-active { width: 26px; }
-  .hero-count { display: none; }
-  .hero-dots-wrap { padding: 0 20px 18px; }
         .home-recently .recent-card { flex-basis: 142px; }
   .home-recently .recent-card img { width: 142px; height: 189px; }
 }
@@ -4962,3 +4922,30 @@ html.theme-transition *::after {
   }
   .header.scrolled, :root[data-theme="dark"] .header.scrolled { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* ================================================================
+   Motion pass: tab pill glide · skeleton hand-off
+   (haptic detents are JS — components/haptics.ts)
+   ================================================================ */
+
+/* Category pills: the active pill is one element that glides between pills. */
+.cat-pills-glide { position: relative; }
+.cat-pills-glide .cat-pill { position: relative; z-index: 1; transition: color .3s ease, border-color .3s ease; }
+.cat-pills-glide .cat-pill.active { background: transparent; }
+.cat-pill-glider {
+  position: absolute; top: 0; bottom: 0; left: 0; z-index: 0;
+  border-radius: 99px; background: var(--text);
+  transition: transform .42s cubic-bezier(.2,.8,.2,1), width .42s cubic-bezier(.2,.8,.2,1);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cat-pill-glider, .cat-pills-glide .cat-pill { transition: none; }
+}
+
+/* Skeleton hand-off: the real results fade and rise into the space the skeleton held. */
+@keyframes handoffIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+.handoff { animation: handoffIn .45s cubic-bezier(.2,.7,.2,1) both; }
+@media (prefers-reduced-motion: reduce) { .handoff { animation: none; } }
