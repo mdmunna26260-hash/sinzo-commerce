@@ -1,16 +1,16 @@
 "use client";
 import { useState, type ReactNode } from "react";
 
-/* Product shelf that shows the first `initial` products in a 3-column row and reveals
-   the rest in place when "View all" is pressed. All products are rendered by the server
-   (the children), so they are in the HTML for SEO and the reveal is CSS-only — the grid
-   hides `:nth-child(n+initial+1)` until `.is-open` is set. */
-export default function ShelfReveal({ children, count, initial = 3, id }: { children: ReactNode; count: number; initial?: number; id: string }) {
+/* Product shelf that shows the first `initial` products (3 rows of 2) and reveals the rest
+   in place when "View all" is pressed. All products are rendered by the server (the children),
+   so they are in the HTML for SEO and the reveal is CSS-only — the grid hides
+   `:nth-child(n+7)` until `.is-open` is set (see globals.css, "Product shelves"). */
+export default function ShelfReveal({ children, count, initial = 6, id }: { children: ReactNode; count: number; initial?: number; id: string }) {
   const [open, setOpen] = useState(false);
   const more = count > initial;
   return (
     <>
-      <div id={id} className={"shelf-grid shelf-3" + (open ? " is-open" : "")} data-initial={initial}>
+      <div id={id} className={"shelf-grid shelf-reveal-grid" + (open ? " is-open" : "")} data-initial={initial}>
         {children}
       </div>
       {more && (

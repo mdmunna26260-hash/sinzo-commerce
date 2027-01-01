@@ -46,10 +46,10 @@ function Head({ no, eyebrow, title, href }: { no: string; eyebrow: string; title
 
 function ProductShelf({ products, reveal, id }: { products: any[]; reveal?: boolean; id?: string }) {
   if (!products.length) return null;
-  const cards = products.map((product: any, index: number) => <ProductCard key={product.id} p={product} rd={reveal ? index % 3 : index % 4} />);
+  const cards = products.map((product: any, index: number) => <ProductCard key={product.id} p={product} rd={reveal ? index % 2 : index % 4} />);
   if (reveal) {
     // first row of 3 visible, "View all" reveals the rest in place (components/shelf-reveal.tsx)
-    return <ShelfReveal count={products.length} initial={3} id={id || "shelf-" + products[0].id}>{cards}</ShelfReveal>;
+    return <ShelfReveal count={products.length} initial={6} id={id || "shelf-" + products[0].id}>{cards}</ShelfReveal>;
   }
   return (
     <div className="grid grid-4 shelf-grid">
@@ -253,8 +253,8 @@ async function HomeContent() {
           <Head no="04" eyebrow="Browse" title="Shop by Category" href="/products" />
         {/* SOB category dekhabe: mobile-e swipeable carousel (3 per page), desktop-e full grid */}
         <Carousel className="mobile-only" autoMs={3000}>
-          {Array.from({ length: Math.ceil(cats.length / 4) }, (_, i) => (
-            <div className="cat-row-4" key={"cp" + i}>{cats.slice(i * 4, i * 4 + 4).map((c, idx) => <CatTile key={c.id} c={c} rd={(i * 4 + idx) % 4} />)}</div>
+          {Array.from({ length: Math.ceil(cats.length / 6) }, (_, i) => (
+            <div className="cat-row-6" key={"cp" + i}>{cats.slice(i * 6, i * 6 + 6).map((c, idx) => <CatTile key={c.id} c={c} rd={(i * 6 + idx) % 6} />)}</div>
           ))}
         </Carousel>
         <div className="desktop-only">
