@@ -3877,6 +3877,12 @@ html.theme-transition *::after {
   color: var(--text);
 }
 .peek-carousel-viewport {
+  /* THE pose table for Featured Drops. components/home/featured-drops.tsx reads these back,
+     so change the numbers here only. Offsets in px, scale/opacity/brightness are multipliers. */
+  --pk-x1: 165; --pk-x2: 290;
+  --pk-s1: .84; --pk-s2: .68;
+  --pk-o1: .88; --pk-o2: .5;
+  --pk-b1: .75; --pk-b2: .55;
   position: relative;
   width: 100%;
   max-width: 1200px;
@@ -3981,10 +3987,10 @@ html.theme-transition *::after {
 @media (hover: hover) { .peek-shop-btn:hover { opacity: 0.9; transform: translateY(-1px); } }
 /* --- 5-layer position states --- */
 .peek-card[data-pos="center"] { z-index: 30; transform: translateX(0) scale(1); opacity: 1; filter: brightness(1); }
-.peek-card[data-pos="left-1"] { z-index: 20; transform: translateX(-165px) scale(0.84); opacity: 0.88; filter: brightness(0.75); cursor: pointer; }
-.peek-card[data-pos="right-1"] { z-index: 20; transform: translateX(165px) scale(0.84); opacity: 0.88; filter: brightness(0.75); cursor: pointer; }
-.peek-card[data-pos="left-2"] { z-index: 10; transform: translateX(-290px) scale(0.68); opacity: 0.5; filter: brightness(0.55) blur(1px); cursor: pointer; }
-.peek-card[data-pos="right-2"] { z-index: 10; transform: translateX(290px) scale(0.68); opacity: 0.5; filter: brightness(0.55) blur(1px); cursor: pointer; }
+.peek-card[data-pos="left-1"] { z-index: 20; transform: translateX(calc(var(--pk-x1) * -1px)) scale(var(--pk-s1)); opacity: var(--pk-o1); filter: brightness(var(--pk-b1)); cursor: pointer; }
+.peek-card[data-pos="right-1"] { z-index: 20; transform: translateX(calc(var(--pk-x1) * 1px)) scale(var(--pk-s1)); opacity: var(--pk-o1); filter: brightness(var(--pk-b1)); cursor: pointer; }
+.peek-card[data-pos="left-2"] { z-index: 10; transform: translateX(calc(var(--pk-x2) * -1px)) scale(var(--pk-s2)); opacity: var(--pk-o2); filter: brightness(var(--pk-b2)) blur(1px); cursor: pointer; }
+.peek-card[data-pos="right-2"] { z-index: 10; transform: translateX(calc(var(--pk-x2) * 1px)) scale(var(--pk-s2)); opacity: var(--pk-o2); filter: brightness(var(--pk-b2)) blur(1px); cursor: pointer; }
 .peek-card[data-pos="hidden"] { z-index: 0; transform: translateX(0) scale(0.5); opacity: 0; pointer-events: none; }
 /* Controls & indicators */
 .peek-controls {
@@ -4025,54 +4031,13 @@ html.theme-transition *::after {
 /* Mobile scaling */
 @media (max-width: 640px) {
   .peek-carousel-viewport { height: 430px; }
+  .peek-carousel-viewport { --pk-x1: 110; --pk-x2: 195; --pk-s1: .82; --pk-s2: .65; }
   .peek-card { width: 245px; height: 390px; }
-  .peek-card[data-pos="left-1"] { transform: translateX(-110px) scale(0.82); }
-  .peek-card[data-pos="right-1"] { transform: translateX(110px) scale(0.82); }
-  .peek-card[data-pos="left-2"] { transform: translateX(-195px) scale(0.65); }
-  .peek-card[data-pos="right-2"] { transform: translateX(195px) scale(0.65); }
   .peek-controls { gap: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .peek-card { transition: none; }
 }
-/* Autoplay progress bar: a clear track directly below the hero CTA buttons. The fill
-   grows (scaleX 0→1) across the current slide's interval; on non-active slides the
-   content is already faded out, so only the live slide shows it. */
-.hero-progress {
-  margin-top: 26px;
-  width: 240px;
-  max-width: 64vw;
-  height: 3px;
-  background: rgba(20,20,20,.20);
-  border-radius: 3px;
-  overflow: hidden;
-}
-:root[data-theme="dark"] .hero-progress { background: rgba(248,245,239,.28); }
-.hero-progress-fill {
-  display: block;
-  width: 100%; height: 100%;
-  background: var(--accent, #9a7b4f);
-  border-radius: 3px;
-  transform: scaleX(0);
-  transform-origin: left center;
-}
-.hero-controls {
-  position: absolute;
-  right: max(28px, calc((100vw - var(--container)) / 2 + 24px));
-  bottom: 30px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 8px;
-  border: 1px solid rgba(255,255,255,.5);
-  background: rgba(250,249,247,.82);
-  color: #141414;
-  backdrop-filter: blur(10px);
-}
-/* arrows removed from the hero — dots only, so the glass pill hugs just the dots */
-.hero-controls-dots-only { padding: 9px 14px; }
-.hero-arrow { width: 34px; height: 30px; border: 0; background: transparent; color: inherit; font: 300 23px/1 var(--font-body); cursor: pointer; }
 .home-recently .recent-strip { gap: 16px; padding-bottom: 8px; }
 .home-recently .recent-card { flex-basis: 170px; }
 .home-recently .recent-card img { width: 170px; height: 226px; }
@@ -4089,8 +4054,6 @@ html.theme-transition *::after {
   .hero-carousel .hero-content p { max-width: 94%; margin-bottom: 20px; }
   .hero-actions { gap: 8px; }
   .hero-actions .btn { min-height: 44px; width: auto; max-width: none; padding-inline: 18px; }
-  .hero-controls { right: 16px; bottom: 16px; gap: 5px; padding: 4px 5px; }
-  .hero-arrow { width: 30px; height: 28px; }
         .home-recently .recent-card { flex-basis: 142px; }
   .home-recently .recent-card img { width: 142px; height: 189px; }
 }

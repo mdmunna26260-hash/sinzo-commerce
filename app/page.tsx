@@ -29,6 +29,8 @@ import ShelfReveal from "@/components/shelf-reveal";
    force-dynamic used to make every single page view pay 3-4 Postgres round-trips. */
 export const revalidate = 60;
 
+const HOME_REVIEW_LIMIT = 24;
+
 const CAT_IMG: Record<string, string> = { shirts: "shirt", outerwear: "coat", dresses: "dress", bottoms: "trousers", knitwear: "knit", accessories: "bag", "t-shirts": "tee" };
 
 /* editorial section header: 01 — Eyebrow / Title / View All */
@@ -136,12 +138,14 @@ async function HomeContent() {
       where: { slug: "best-sellers" },
       include: { products: collectionProducts },
     }),
-    // All published reviews, once each; featured first. Never expose pending
-    // reviews or private phone fields, and never cap the animation at four.
+    // Published reviews, featured first, capped at HOME_REVIEW_LIMIT. Never expose pending
+    // reviews or private phone fields. The list is rendered twice for the seamless marquee,
+    // so an uncapped list doubled the payload and lengthened the animation with every review.
     db.review.findMany({
       where: { status: "APPROVED" },
       select: { id: true, name: true, rating: true, text: true, product: { select: { title: true } } },
       orderBy: [{ featured: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      take: HOME_REVIEW_LIMIT,
     }),
     db.product.findMany({
       where: { status: "ACTIVE" },
@@ -175,13 +179,6 @@ async function HomeContent() {
   const catalogCards = toCards(activeCatalog);
   const discountCandidates = pickDiscountProducts(catalogCards, 80);
   const limitedProducts = pickLimitedProducts(catalogCards, 8).map((product) => ({ ...product, badge: product.badge || "limited" }));
-  // Winter Limited department: products whose category is the winter main cat or one of its subcats
-  const winterCatIds = cats.filter((c: any) => c.slug === "winter-limited" || c.parentId != null && cats.find((x: any) => x.id === c.parentId)?.slug === "winter-limited").map((c: any) => c.id);
-  const winterProducts = winterCatIds.length ? await db.product.findMany({
-    where: { status: "ACTIVE", categoryId: { in: winterCatIds } },
-    orderBy: [{ position: "asc" }, { id: "asc" }], take: 8,
-    select: { id: true, title: true, slug: true, price: true, comparePrice: true, stock: true, badge: true, isNew: true, isBestSeller: true, saleEnds: true, preorder: true, category: { select: { name: true } }, images: { select: { url: true }, orderBy: { position: "asc" }, take: 1 }, variants: { select: { id: true, size: true, color: true, stock: true, price: true } } },
-  }) : [];
   const heroSlides = buildHomeHeroSlides(hp, [...featuredProducts, ...catalogCards]).map((slide) => ({
     ...slide,
     image: vb(slide.image) || slide.image,

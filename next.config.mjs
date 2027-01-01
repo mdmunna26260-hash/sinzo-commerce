@@ -40,7 +40,7 @@ const nextConfig = {
   /* Build output directory. Defaults to `.next` (unchanged for Docker/deploys); the sandbox sets
      NEXT_DIST_DIR=.next-prod so the production preview can be built and served WITHOUT touching
      the dev server's `.next`. That separation matters: a prod build and a `next dev` sharing one
-     directory corrupt each other's chunk graph (FIX-LOG §14). */
+     directory corrupt each other's chunk graph (docs/FIX-LOG.md §14). */
   distDir: process.env.NEXT_DIST_DIR || ".next",
   /* Arena previews use a port-prefixed sandbox subdomain for both page and HMR origins. */
   allowedDevOrigins: ["*.e2b.app"],
@@ -101,7 +101,7 @@ const nextConfig = {
          rebuild it ran a mix of old and new chunks, webpack could not resolve a module factory
          ("Cannot read properties of undefined (reading 'call')"), sections disappeared and the
          route fell into the Oops card — and NOTHING could fix it, reloads included, because the
-         bad copy was immutable. Measured 2026-09-22 on the dev preview (FIX-LOG §16). */
+         bad copy was immutable. Measured 2026-09-22 on the dev preview (docs/FIX-LOG.md §16). */
       IS_PROD
         ? { source: "/_next/static/:path*", headers: [
             { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
