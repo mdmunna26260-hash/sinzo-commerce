@@ -44,20 +44,26 @@ export function imgSrcSet(url: string | undefined | null, ws: number[]): string 
    --------------------------------------------------------------------------- */
 export const CONTAINER = "min(100vw, 1440px)";
 
+/* PC density boost. On desktop the card and gallery get ~1.5x the rung their layout width
+   alone would pick, so a 1x monitor receives a sharper file and a retina screen receives
+   the next rung up. Phones keep the exact layout width (their screens are small, and
+   bytes matter more than extra pixels). Costs extra bytes on PC only. */
+export const PC_IMAGE_BOOST = 1.5;
+
 /* product card / gallery slide inside a card */
-export const CARD_WIDTHS = [200, 300, 400, 600, 800];
+export const CARD_WIDTHS = [200, 300, 400, 600, 800, 1000, 1200];
 export const CARD_SIZES =
   `(max-width: 899px) calc(50vw - 22px), ` +
-  `(max-width: 1199px) calc((${CONTAINER} - 320px) / 3), ` +
-  `(max-width: 1499px) calc((${CONTAINER} - 340px) / 4), ` +
-  `calc((${CONTAINER} - 350px) / 5)`;
+  `(max-width: 1199px) calc((${CONTAINER} - 320px) / 3 * ${PC_IMAGE_BOOST}), ` +
+  `(max-width: 1499px) calc((${CONTAINER} - 340px) / 4 * ${PC_IMAGE_BOOST}), ` +
+  `calc((${CONTAINER} - 350px) / 5 * ${PC_IMAGE_BOOST})`;
 
 /* product detail page hero (mobile full-bleed, desktop gallery column) */
 /* Hero rungs stop at 1000 on purpose: it is 2.5x on a 390px phone and ~1.6x on a desktop
    gallery column, so the 1200 rung (69KB median, 389KB on noisy sources) only added weight.
    w1200 stays in the ladder for the social/og share image, which is fetched once by crawlers. */
 export const PDP_WIDTHS = [400, 600, 800, 1000];
-export const PDP_SIZES = `(max-width: 899px) 100vw, calc(52vw - 120px)`;
+export const PDP_SIZES = `(max-width: 899px) 100vw, calc((52vw - 120px) * 1.3)`;
 
 /* The hero of one PDP is rendered by THREE places, and they have to agree candidate-for-candidate
    or the browser downloads one file for the preload and a *different* one for the <img> (which is

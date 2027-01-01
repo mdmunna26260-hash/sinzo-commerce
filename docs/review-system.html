@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SINZO — Customer reviews (peek wheel) · static reference</title>
+<!--
+  Static copy of the homepage "What customers say" section as it is rendered now.
+  Source of truth:
+    components/home/review-wheel.tsx  (card markup, 200-char cut, stars)
+    components/home/peek-wheel.tsx    (wheel markup, arrows, dots, drag/momentum JS)
+    app/globals.css                   (.peek-*, .review-*, --pk-* pose table)
+  This file shows the markup and CSS only. Drag, momentum and haptics need the JS in peek-wheel.tsx.
+  Sample reviews below are placeholders, not real customer data.
+-->
+<style>
+:root { --bg:#faf9f7; --text:#141414; --accent:#9a7b4f; --card:#fff; --line:#e6e1d8; --muted:#7a7468; --font-head: Georgia, serif; --font-body: system-ui, sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font-body); }
+.container { max-width:1280px; margin:0 auto; padding:40px 24px; }
+.eyebrow { font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); text-align:center; }
+h2.head { font-family:var(--font-head); font-weight:400; text-align:center; font-size:clamp(26px,3.2vw,38px); margin:6px 0 10px; }
+
+/* ---- Shared wheel (peek-wheel.tsx) ---- */
+.peek-carousel-viewport {
+  --pk-x1: 165; --pk-x2: 290;
+  --pk-s1: .84; --pk-s2: .68;
+  --pk-o1: .88; --pk-o2: .5;
+  --pk-b1: .75; --pk-b2: .55;
+  position: relative; width: 100%; max-width: 1200px; height: 490px; margin: 1rem auto 1.25rem;
+  perspective: 1200px; touch-action: pan-y; user-select: none; cursor: grab; outline: none;
+}
+.peek-carousel-viewport:focus-visible { outline: 2px solid var(--accent); outline-offset: 8px; border-radius: 8px; }
+.peek-carousel-track { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.peek-card {
+  position: absolute; width: 280px; height: 440px; border-radius: 18px; overflow: hidden;
+  background: #161616; border: 1px solid rgba(255,255,255,.12); box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  transition: transform .65s cubic-bezier(.22,1,.36,1), opacity .65s cubic-bezier(.22,1,.36,1), filter .65s cubic-bezier(.22,1,.36,1);
+  will-change: transform, opacity;
+}
+.peek-card[data-pos="center"] { z-index: 30; transform: translateX(0) scale(1); opacity: 1; filter: brightness(1); }
+.peek-card[data-pos="left-1"]  { z-index: 20; transform: translateX(calc(var(--pk-x1) * -1px)) scale(var(--pk-s1)); opacity: var(--pk-o1); filter: brightness(var(--pk-b1)); cursor: pointer; }
+.peek-card[data-pos="right-1"] { z-index: 20; transform: translateX(calc(var(--pk-x1) * 1px)) scale(var(--pk-s1)); opacity: var(--pk-o1); filter: brightness(var(--pk-b1)); cursor: pointer; }
+.peek-card[data-pos="left-2"]  { z-index: 10; transform: translateX(calc(var(--pk-x2) * -1px)) scale(var(--pk-s2)); opacity: var(--pk-o2); filter: brightness(var(--pk-b2)) blur(1px); cursor: pointer; }
+.peek-card[data-pos="right-2"] { z-index: 10; transform: translateX(calc(var(--pk-x2) * 1px)) scale(var(--pk-s2)); opacity: var(--pk-o2); filter: brightness(var(--pk-b2)) blur(1px); cursor: pointer; }
+.peek-card[data-pos="hidden"]  { z-index: 0; transform: translateX(0) scale(.5); opacity: 0; pointer-events: none; }
+.peek-controls { display: flex; align-items: center; justify-content: center; gap: 1.5rem; margin-top: .5rem; }
+.peek-nav-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(20,20,20,.2); background: rgba(250,249,247,.6); color: var(--text); display: grid; place-items: center; cursor: pointer; }
+.peek-indicators { display: flex; align-items: center; gap: 8px; }
+.peek-line { width: 18px; height: 2px; border-radius: 99px; border: 0; padding: 0; background: rgba(20,20,20,.25); cursor: pointer; transition: width .35s ease, background .35s ease; }
+.peek-line.active { width: 38px; background: var(--accent); }
+@media (max-width: 640px) {
+  .peek-carousel-viewport { height: 430px; --pk-x1: 110; --pk-x2: 195; --pk-s1: .82; --pk-s2: .65; }
+}
+
+/* ---- Review cards (review-wheel.tsx + .peek-card--review in globals.css) ---- */
+.peek-card--review { width: 300px; height: 300px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 18px 40px rgba(0,0,0,.08); color: var(--text); }
+.review-card { position: relative; height: 100%; display: flex; flex-direction: column; padding: 26px 24px 22px; text-align: left; }
+.review-mark { position: absolute; top: 4px; left: 16px; font-family: var(--font-head); font-size: 56px; line-height: 1; color: var(--line); }
+.review-stars { color: var(--accent); letter-spacing: 3px; font-size: 12px; margin-top: 30px; }
+.review-card p { font-size: 14.5px; line-height: 1.6; margin: 10px 0 12px; color: var(--text); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.review-who { margin-top: auto; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 640px) {
+  .peek-card--review { width: 260px; }
+  .review-card { padding: 24px 20px 20px; }
+}
+</style>
+</head>
+<body>
+<section class="container" id="customer-reviews">
+  <div class="eyebrow">06 · Reviews</div>
+  <h2 class="head">What customers say</h2>
+
+  <!-- <ReviewWheel reviews={reviews} />  →  <PeekWheel items={reviews} label="Customer reviews" itemLabel="review" cardClassName="peek-card--review"> -->
+  <div class="peek-carousel-viewport" role="region" aria-roledescription="carousel" aria-label="Customer reviews" tabindex="0">
+    <div class="peek-carousel-track" role="list">
+
+      <!-- one <article> per review; data-pos decides the pose (center / left-1 / right-1 / left-2 / right-2 / hidden) -->
+      <article class="peek-card peek-card--review" role="listitem" aria-roledescription="slide" aria-label="1 of 4" aria-hidden="false" data-index="0" data-pos="center">
+        <div class="review-card">
+          <span class="review-mark" aria-hidden="true">“</span>
+          <span class="review-stars" role="img" aria-label="5 out of 5 stars">★★★★★</span>
+          <p>Sample review text. The full review is cut at 200 characters and ends with an ellipsis when it is longer than that.</p>
+          <div class="review-who">Customer Name — Sample Product…</div>
+        </div>
+      </article>
+
+      <article class="peek-card peek-card--review" role="listitem" aria-roledescription="slide" aria-label="2 of 4" aria-hidden="true" data-index="1" data-pos="right-1">
+        <div class="review-card">
+          <span class="review-mark" aria-hidden="true">“</span>
+          <span class="review-stars" role="img" aria-label="4 out of 5 stars">★★★★☆</span>
+          <p>Second sample review. Stars are rounded to a whole number and clamped between 0 and 5.</p>
+          <div class="review-who">Another Customer — Leather Jacket…</div>
+        </div>
+      </article>
+
+      <article class="peek-card peek-card--review" role="listitem" aria-roledescription="slide" aria-label="3 of 4" aria-hidden="true" data-index="2" data-pos="right-2">
+        <div class="review-card">
+          <span class="review-mark" aria-hidden="true">“</span>
+          <span class="review-stars" role="img" aria-label="5 out of 5 stars">★★★★★</span>
+          <p>Third sample review, placed two steps to the right of the centre card.</p>
+          <div class="review-who">Third Customer — Polo Shirt…</div>
+        </div>
+      </article>
+
+      <article class="peek-card peek-card--review" role="listitem" aria-roledescription="slide" aria-label="4 of 4" aria-hidden="true" data-index="3" data-pos="left-1">
+        <div class="review-card">
+          <span class="review-mark" aria-hidden="true">“</span>
+          <span class="review-stars" role="img" aria-label="3 out of 5 stars">★★★☆☆</span>
+          <p>Fourth sample review, one step to the left of the centre card.</p>
+          <div class="review-who">Fourth Customer — Shirt…</div>
+        </div>
+      </article>
+
+    </div>
+
+    <div class="peek-controls">
+      <button class="peek-nav-btn" aria-label="Previous review">‹</button>
+      <div class="peek-indicators" role="tablist" aria-label="Customer reviews">
+        <button type="button" role="tab" aria-selected="true" aria-label="Go to review 1" class="peek-line active"></button>
+        <button type="button" role="tab" aria-selected="false" aria-label="Go to review 2" class="peek-line"></button>
+        <button type="button" role="tab" aria-selected="false" aria-label="Go to review 3" class="peek-line"></button>
+        <button type="button" role="tab" aria-selected="false" aria-label="Go to review 4" class="peek-line"></button>
+      </div>
+      <button class="peek-nav-btn" aria-label="Next review">›</button>
+    </div>
+  </div>
+</section>
+</body>
+</html>
