@@ -46,16 +46,14 @@ function Head({ no, eyebrow, title, href }: { no: string; eyebrow: string; title
 
 function ProductShelf({ products, reveal, id }: { products: any[]; reveal?: boolean; id?: string }) {
   if (!products.length) return null;
+  const cards = products.map((product: any, index: number) => <ProductCard key={product.id} p={product} rd={reveal ? index % 3 : index % 4} />);
   if (reveal) {
-    return (
-      <ShelfReveal count={products.length} initial={3} id={id || "shelf-" + products[0].id}>
-        {products.map((product: any, index: number) => <ProductCard key={product.id} p={product} rd={index % 3} />)}
-      </ShelfReveal>
-    );
+    // first row of 3 visible, "View all" reveals the rest in place (components/shelf-reveal.tsx)
+    return <ShelfReveal count={products.length} initial={3} id={id || "shelf-" + products[0].id}>{cards}</ShelfReveal>;
   }
   return (
     <div className="grid grid-4 shelf-grid">
-      {products.map((product: any, index: number) => <ProductCard key={product.id} p={product} rd={index % 4} />)}
+      {cards}
     </div>
   );
 }
