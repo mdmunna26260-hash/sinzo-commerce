@@ -3977,7 +3977,7 @@ html.theme-transition *::after {
   text-decoration: none;
   transition: transform 0.2s ease, opacity 0.2s ease;
 }
-.peek-shop-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+@media (hover: hover) { .peek-shop-btn:hover { opacity: 0.9; transform: translateY(-1px); } }
 /* --- 5-layer position states --- */
 .peek-card[data-pos="center"] { z-index: 30; transform: translateX(0) scale(1); opacity: 1; filter: brightness(1); }
 .peek-card[data-pos="left-1"] { z-index: 20; transform: translateX(-165px) scale(0.84); opacity: 0.88; filter: brightness(0.75); cursor: pointer; }
