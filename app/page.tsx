@@ -16,7 +16,7 @@ import { pickFeaturedDrops } from "@/lib/featured-drops";
 import SmartImg from "@/components/smart-img";
 import SafeSection from "@/components/safe-section";
 import RecentlyViewedServer from "@/components/recently-viewed-server";
-import { makeReviewLoop } from "@/lib/review-marquee";
+import ReviewWheel from "@/components/home/review-wheel";
 import { discountPercent, pickDiscountProducts, pickLimitedProducts, selectHomeShelves } from "@/lib/home-merchandising";
 import { buildHomeHeroSlides } from "@/lib/home-hero";
 import { imgSrc } from "@/components/img-src";
@@ -74,19 +74,6 @@ function CatTile({ c, rd }: { c: any; rd?: number }) {
       <SmartImg src={tileSrc} alt={c.name} fallback={seed} sizes="(max-width: 899px) 45vw, 23vw" widths={[300, 600, 1000]} />
       <div className="ctile-label"><span>{c.description?.slice(0, 40) || "Collection"}</span><h3>{c.name}</h3></div>
     </Link>
-  );
-}
-
-type HomeReview = { id: number; name: string; rating: number; text: string; product: { title: string } };
-function Quote({ r, hidden }: { r: HomeReview; hidden?: boolean }) {
-  const rating = Math.max(0, Math.min(5, Math.round(r.rating)));
-  return (
-    <div className="quote2" role="listitem" data-review-id={r.id} aria-hidden={hidden || undefined}>
-      <span className="q-mark" aria-hidden="true">“</span>
-      <span className="stars" role="img" aria-label={`${rating} out of 5 stars`}>{"★".repeat(rating)}{"☆".repeat(5 - rating)}</span>
-      <p>{r.text}</p>
-      <div className="who">{r.name || "Customer"} — {(r.product?.title || "SINZO").slice(0, 24)}…</div>
-    </div>
   );
 }
 
@@ -154,7 +141,6 @@ async function HomeContent() {
       take: 80,
     }),
   ]);
-  const reviewLoop = makeReviewLoop(reviews);
   const hp = s.homepage || {};
   const bust = (() => { let h = 0; const str = JSON.stringify(hp); for (let i = 0; i < str.length; i++) { h = ((h << 5) - h + str.charCodeAt(i)) | 0; } return Math.abs(h).toString(36); })();
   const vb = (u?: string) => (u ? (u.includes("?") ? u + "&v=" + bust : u + "?v=" + bust) : u);
@@ -270,14 +256,9 @@ async function HomeContent() {
     testimonials: reviews.length > 0 ? (
       <section className="section container testimonials" id="customer-reviews" style={{ paddingTop: 0 }} key="testimonials">
         <Head no="06" eyebrow="Reviews" title="What customers say" />
-        {/* Same seamless, continuous band on phones, tablets and desktop.
-            Clone cards are decorative: assistive technology reads each real
-            review once. Reduced-motion visitors get a manually scrollable list. */}
-        <div className="qmarquee" role="region" aria-label="Customer reviews" tabIndex={0}>
-          <div className="qmarquee-track" role="list" style={{ animationDuration: `${reviewLoop.length * 11}s` }}>
-            {[...reviewLoop, ...reviewLoop].map((r, i) => <Quote key={`qm-${i}-${r.id}`} r={r} hidden={i >= reviews.length} />)}
-          </div>
-        </div>
+        {/* Same wheel as Featured Drops (swipe, arrows, dots, detents). Reduced-motion
+            visitors get the same controls without the spin. */}
+        <ReviewWheel reviews={reviews} />
       </section>
     ) : null,
   };

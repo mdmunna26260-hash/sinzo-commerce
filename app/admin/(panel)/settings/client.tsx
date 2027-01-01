@@ -147,7 +147,7 @@ function HeroProductsPicker({ homepage, products, onChange }: { homepage: any; p
       storageKey="heroProductIds"
       title="Hero product slides"
       max={4}
-      description={<>Pick products to feature as hero slides (click order = slide order, max 4 slides shown). Used only when no custom hero slide is saved above. Every slide shows the same buttons: <b>Shop All Products</b> + <b>View piece</b>.</>}
+      description={<>Pick products to feature as hero slides (click order = slide order, max 4 slides shown). Used only when no custom hero slide is saved above. Every slide shows one fixed <b>Shop All Products</b> button.</>}
     />
   );
 }
@@ -276,12 +276,8 @@ function HeroSlidesEditor({ homepage, onChange, onUpload, busy }: {
           <div className="acard-b form-grid">
             <div className="af full"><label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={slide.enabled !== false} onChange={(event) => update(index, { enabled: event.target.checked })} /> Show this slide</label></div>
             <div className="af"><label>Eyebrow</label><input value={slide.eyebrow || ""} maxLength={80} onChange={(event) => update(index, { eyebrow: event.target.value })} placeholder="New season · SINZO" /></div>
-            <div className="af"><label>Button text</label><input value={slide.cta || ""} maxLength={50} onChange={(event) => update(index, { cta: event.target.value })} placeholder="Shop now" /></div>
             <div className="af full"><label>Headline</label><textarea rows={2} value={slide.title || ""} maxLength={160} onChange={(event) => update(index, { title: event.target.value })} /></div>
             <div className="af full"><label>Subtitle</label><textarea rows={2} value={slide.subtitle || ""} maxLength={280} onChange={(event) => update(index, { subtitle: event.target.value })} /></div>
-            <div className="af full"><label>Internal button link</label><input value={slide.href || ""} maxLength={500} onChange={(event) => update(index, { href: event.target.value })} placeholder="/products or /collections/new-arrivals" /></div>
-            <div className="af"><label>2nd button text</label><input value={slide.cta2 || ""} maxLength={50} onChange={(event) => update(index, { cta2: event.target.value })} placeholder="View piece" /></div>
-            <div className="af"><label>2nd button link</label><input value={slide.href2 || ""} maxLength={500} onChange={(event) => update(index, { href2: event.target.value })} placeholder="same as button link" /></div>
             {imageEditor(slide, index, "image", "Desktop image (required)")}
             {imageEditor(slide, index, "mobileImage", "Mobile image (optional portrait crop)")}
           </div>
