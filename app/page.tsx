@@ -198,7 +198,7 @@ async function HomeContent() {
   const biggestDiscount = discountProducts.reduce((max, product) => Math.max(max, discountPercent(product)), 0);
   // Featured Drops rail: the featured collection first, then the rest of the
   // active catalogue — layered peeking 4:5 cards right under the hero.
-  const featuredDrops = pickFeaturedDrops(featuredProducts, catalogCards, 8);
+  const featuredDrops = pickFeaturedDrops(featuredProducts, catalogCards, hp, 8);
   const categoryShortcuts = sectionCfg.some((section) => section.id === "categories" && section.enabled) && cats.length > 0 ? (
     <nav className="home-category-shortcuts container" aria-label="Shop product categories">
       {cats.map((cat: any) => <Link key={cat.id} href={"/products?category=" + encodeURIComponent(cat.slug)}>{cat.name}</Link>)}

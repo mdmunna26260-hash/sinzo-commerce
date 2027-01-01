@@ -98,9 +98,9 @@ const SECTION_LABELS: Record<string, string> = {
 /* Product slides for the hero carousel when no manual slide is saved:
    admin picks products here (order = slide order); storefront builds one hero
    slide per picked product ("View piece" → that product's page). */
-function HeroProductsPicker({ homepage, products, onChange }: { homepage: any; products: { id: number; title: string }[]; onChange: (ids: number[]) => void }) {
+function ProductIdsPicker({ homepage, products, onChange, storageKey, title, description, max }: { homepage: any; products: { id: number; title: string }[]; onChange: (ids: number[]) => void; storageKey: string; title: string; description: React.ReactNode; max?: number }) {
   const [q, setQ] = useState("");
-  const ids: number[] = Array.isArray(homepage?.heroProductIds) ? homepage.heroProductIds.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+  const ids: number[] = Array.isArray(homepage?.[storageKey]) ? homepage[storageKey].map(Number).filter((n: number) => Number.isInteger(n) && n > 0) : [];
   const byId = new Map(products.map((p) => [p.id, p]));
   const picked = ids.map((id) => byId.get(id)).filter(Boolean) as { id: number; title: string }[];
   const filtered = products.filter((p) => !q || p.title.toLowerCase().includes(q.toLowerCase()));
@@ -108,12 +108,10 @@ function HeroProductsPicker({ homepage, products, onChange }: { homepage: any; p
   return (
     <div style={{ marginTop: 18, borderTop: "1px solid #e4e7ec", paddingTop: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <b style={{ fontSize: 13.5 }}>Hero product slides</b>
+        <b style={{ fontSize: 13.5 }}>{title}</b>
         <input placeholder="🔍 Search products…" value={q} onChange={(e) => setQ(e.target.value)} style={{ border: "1px solid #d0d5dd", padding: "7px 10px", borderRadius: 5, fontSize: 13, width: 200 }} />
       </div>
-      <div style={{ fontSize: 12, color: "var(--muted)", margin: "6px 0 10px" }}>
-        Pick products to feature as hero slides (click order = slide order, max 4 slides shown). Used only when no custom hero slide is saved above. Every slide shows the same buttons: <b>Shop All Products</b> + <b>View piece</b>.
-      </div>
+      <div style={{ fontSize: 12, color: "var(--muted)", margin: "6px 0 10px" }}>{description}</div>
       {picked.length > 0 && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
           {picked.map((p, i) => (
@@ -137,6 +135,34 @@ function HeroProductsPicker({ homepage, products, onChange }: { homepage: any; p
         {filtered.length === 0 && <div style={{ padding: 14, color: "var(--muted)", fontSize: 13 }}>No product matches “{q}”.</div>}
       </div>
     </div>
+  );
+}
+
+function HeroProductsPicker({ homepage, products, onChange }: { homepage: any; products: { id: number; title: string }[]; onChange: (ids: number[]) => void }) {
+  return (
+    <ProductIdsPicker
+      homepage={homepage}
+      products={products}
+      onChange={onChange}
+      storageKey="heroProductIds"
+      title="Hero product slides"
+      max={4}
+      description={<>Pick products to feature as hero slides (click order = slide order, max 4 slides shown). Used only when no custom hero slide is saved above. Every slide shows the same buttons: <b>Shop All Products</b> + <b>View piece</b>.</>}
+    />
+  );
+}
+
+function FeaturedDropsProductsPicker({ homepage, products, onChange }: { homepage: any; products: { id: number; title: string }[]; onChange: (ids: number[]) => void }) {
+  return (
+    <ProductIdsPicker
+      homepage={homepage}
+      products={products}
+      onChange={onChange}
+      storageKey="featuredDropIds"
+      title="Featured Drops products"
+      max={8}
+      description={<>Pick the products that appear in the Featured Drops peeking carousel (click order = display order, up to 8). Leave empty to auto-fill from the featured collection.</>}
+    />
   );
 }
 
@@ -475,6 +501,11 @@ export default function SettingsClient({ groups, user, userCount, hasCourier, co
                 homepage={g.homepage || {}}
                 products={products}
                 onChange={(heroProductIds) => setG({ ...g, homepage: { ...g.homepage, heroProductIds } })}
+              />
+              <FeaturedDropsProductsPicker
+                homepage={g.homepage || {}}
+                products={products}
+                onChange={(featuredDropIds) => setG({ ...g, homepage: { ...g.homepage, featuredDropIds } })}
               />
             </div>
           </div>

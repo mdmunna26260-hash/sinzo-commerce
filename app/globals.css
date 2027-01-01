@@ -3857,7 +3857,7 @@ html.theme-transition *::after {
    size and shows its overlay (title/price/sizes/shop); the two cards on each side
    peek behind at decreasing scale, brightness and blur. Click a peeking card, use
    the arrows, the indicator lines, or swipe to bring a card to the centre. */
-.featured-drops-section { padding: 4.5rem 0 3.5rem; overflow: hidden; position: relative; }
+.featured-drops-section { padding: 2rem 0 3rem; overflow: hidden; position: relative; }
 .featured-drops-section .section-header {
   display: flex;
   flex-direction: column;
@@ -3877,7 +3877,7 @@ html.theme-transition *::after {
   width: 100%;
   max-width: 1200px;
   height: 490px;
-  margin: 2rem auto 1.5rem;
+  margin: 1rem auto 1.25rem;
   perspective: 1200px;
   touch-action: pan-y;
   user-select: none;
