@@ -48,10 +48,10 @@ test('legacy layout receives requested order once without losing visibility or o
   assert.ok(ids.indexOf('recently') > ids.indexOf('limited'));
 });
 
-test('homepage hero gives mobile shoppers six seconds to read each slide', () => {
+test('homepage hero advances every four seconds', () => {
   const fs = require('node:fs');
   const page = fs.readFileSync('app/page.tsx', 'utf8');
-  assert.match(page, /<HeroCarousel\b[^>]*intervalMs=\{6000\}/);
+  assert.match(page, /<HeroCarousel\b[^>]*intervalMs=\{4000\}/);
 });
 
 
