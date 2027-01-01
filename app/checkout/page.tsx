@@ -73,7 +73,7 @@ export default function CheckoutPage() {
 
   const [form, setForm] = useState({ name: "", phone: "", email: "", address: "", area: "INSIDE_DHAKA", notes: "" });
   const [coupon, setCoupon] = useState("");
-  const [couponOpen, setCouponOpen] = useState(false);
+  const [couponOpen, setCouponOpen] = useState(true); // "Add a coupon" stays open by default
   const [giftRule, setGiftRule] = useState<any>(null);
   const [giftOpen, setGiftOpen] = useState(false);
   const [giftPick, setGiftPick] = useState<Record<number, number>>({});
@@ -150,7 +150,7 @@ export default function CheckoutPage() {
     replace(saved.lines);
     setForm({ ...saved.contact, email: saved.contact.email || "", notes: saved.notes || "" });
     setCoupon(saved.couponCode || ""); setApplied(saved.applied || null);
-    setCouponOpen(Boolean(saved.couponCode && !saved.applied));
+    setCouponOpen(!saved.applied);
     setRecoveryPricing(saved.pricing || null); setRecoveryWarnings(saved.warnings || []);
     setPendingRecovery(null); setRecoveryStage("restored");
     setRecoveryMessage("Your saved cart is restored. Please review the current prices and delivery details.");
@@ -327,7 +327,7 @@ export default function CheckoutPage() {
     try {
       const r = await fetch("/api/coupon", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: coupon.trim(), subtotal: effectiveSubtotal, phone: normalizeBDPhone(form.phone) || undefined }) });
       const j = await r.json();
-      if (r.ok && j.valid) { setApplied(j); setCouponOpen(false); toast(`Coupon ${j.code} applied ✓`); } else { setApplied(null); toast(j.error || "Invalid coupon"); }
+      if (r.ok && j.valid) { setApplied(j); toast(`Coupon ${j.code} applied ✓`); } else { setApplied(null); toast(j.error || "Invalid coupon"); }
     } catch { toast("Network error"); }
     setCBusy(false);
   };
