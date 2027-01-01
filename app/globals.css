@@ -933,11 +933,6 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 }
 
 /* quotes v2 */
-.quote2 { position: relative; border: none !important; background: transparent; padding: 26px 22px 22px; border-top: 1px solid var(--line) !important; border-radius: 0 !important; }
-.q-mark { position: absolute; top: 6px; left: 14px; font-family: var(--font-head); font-size: 64px; line-height: 1; color: var(--line); }
-.quote2 .stars { color: var(--accent); letter-spacing: 3px; font-size: 12px; }
-.quote2 p { font-size: 15px; margin: 10px 0 14px; color: var(--text); }
-.quote2 .who { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 .grid-2q { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 10px; }
 .crs-page .grid-2q { grid-template-columns: 1fr 1fr !important; }
 
@@ -2876,32 +2871,6 @@ html.theme-transition *::after {
   .cat-grid-desktop { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
-/* ---------- F. Testimonials — seamless marquee on every screen ---------- */
-.qmarquee {
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
-}
-.qmarquee:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
-.qmarquee-track { display: flex; align-items: stretch; width: max-content; animation: qmar linear infinite; }
-.qmarquee-track > .quote2 {
-  flex: 0 0 340px; width: 340px; margin-right: 28px;
-  border: 1px solid var(--line) !important;
-  border-radius: var(--radius) !important;
-  background: var(--card);
-  padding: 28px 26px 24px;
-}
-.qmarquee-track > .quote2 p { overflow-wrap: anywhere; line-height: 1.6; }
-@keyframes qmar { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
-/* A tap must not leave a sticky :hover pause on a phone. */
-@media (hover: hover) and (pointer: fine) {
-  .qmarquee:hover .qmarquee-track { animation-play-state: paused; }
-}
-.qmarquee:focus-visible .qmarquee-track { animation-play-state: paused; }
-@media (max-width: 899px) {
-  .qmarquee-track > .quote2 { flex-basis: min(300px, 78vw); width: min(300px, 78vw); margin-right: 16px; padding: 24px 22px 22px; }
-}
-
 /* ---------- G. Mobile tab bar ---------- */
 /* Active tab er filled pill-ta-i indicator. Ei pass e ekta alada sonali line
    (`::after` + tabIn keyframe) add kora hoyechilo, kintu pill er sathe duita
@@ -2948,11 +2917,9 @@ html.theme-transition *::after {
 /* ---------- I. Reduced motion: notun sob kichu off ---------- */
 @media (prefers-reduced-motion: reduce) {
   .scroll-progress { display: none; }
-  .hero-media, .hero-cue i::after, .qmarquee-track {
+  .hero-media, .hero-cue i::after {
     animation: none !important;
   }
-  .qmarquee { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
-  .qmarquee-track > .quote2[aria-hidden="true"] { display: none; }
   .toast { transition: none; }
 }
 
@@ -4037,6 +4004,18 @@ html.theme-transition *::after {
 }
 @media (prefers-reduced-motion: reduce) {
   .peek-card { transition: none; }
+}
+/* Customer reviews on the peek wheel (components/home/review-wheel.tsx). Same motion and controls
+   as Featured Drops; only the card differs: a light text card instead of a photo with overlay. */
+.peek-card--review { width: 300px; height: 300px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 18px 40px rgba(0,0,0,.08); color: var(--text); }
+.review-card { position: relative; height: 100%; display: flex; flex-direction: column; padding: 26px 24px 22px; text-align: left; }
+.review-mark { position: absolute; top: 4px; left: 16px; font-family: var(--font-head); font-size: 56px; line-height: 1; color: var(--line); }
+.review-stars { color: var(--accent); letter-spacing: 3px; font-size: 12px; margin-top: 30px; }
+.review-card p { font-size: 14.5px; line-height: 1.6; margin: 10px 0 12px; color: var(--text); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.review-who { margin-top: auto; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 640px) {
+  .peek-card--review { width: 260px; }
+  .review-card { padding: 24px 20px 20px; }
 }
 .home-recently .recent-strip { gap: 16px; padding-bottom: 8px; }
 .home-recently .recent-card { flex-basis: 170px; }

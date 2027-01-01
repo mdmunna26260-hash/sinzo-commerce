@@ -2,29 +2,11 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loader } = require('./load-ts.cjs');
 const load = loader();
-const { makeReviewLoop } = load('lib/review-marquee.ts');
 const { recommendSize, validateRecInput, estimateBody, detectGarmentType, classifySizeSystem, normAlpha, readSizeChart } = load('lib/size-rec.ts');
 const suggest = (patch = {}) => {
   const sizes = patch.sizes || ['S', 'M', 'L', 'XL', '2XL', '3XL'];
   return recommendSize({ heightCm: 173, weightKg: 70, productTitle: 'Regular Shirt', sizes, stockMap: Object.fromEntries(sizes.map((s) => [s, 10])), ...patch });
 };
-
-test('review loop includes every review rather than a four-review slice', () => {
-  const reviews = Array.from({ length: 12 }, (_, id) => ({ id }));
-  assert.deepEqual(makeReviewLoop(reviews), reviews);
-});
-test('short review loops repeat complete sets with identical animation halves', () => {
-  for (const reviews of [[1], [1, 2], [1, 2, 3]]) {
-    const loop = makeReviewLoop(reviews);
-    assert.ok(loop.length >= 4);
-    assert.equal(loop.length % reviews.length, 0);
-    assert.deepEqual(loop.slice(0, reviews.length), reviews);
-    assert.deepEqual([...loop, ...loop].slice(0, loop.length), [...loop, ...loop].slice(loop.length));
-  }
-});
-test('empty review data never produces fake or undefined cards', () => {
-  assert.deepEqual(makeReviewLoop([]), []);
-});
 
 test('garment detection distinguishes wide-leg waist sizing from shirts', () => {
   assert.equal(detectGarmentType('WIDE LEG PANT', 'Bottoms'), 'wide-leg-pants');

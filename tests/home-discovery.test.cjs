@@ -111,3 +111,17 @@ test('desktop product shelves are multi-column rows, phones stay 2 columns', () 
   assert.doesNotMatch(css, /\.home-main \.shelf-grid\.shelf-reveal-grid \{ display: grid; grid-template-columns: repeat\(3/);
   assert.match(finalBlock.split('@media (min-width: 900px)')[0], /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
 });
+
+test('customer reviews use the shared peek wheel (same motion and controls as Featured Drops)', () => {
+  const fs = require('node:fs');
+  const page = fs.readFileSync('app/page.tsx', 'utf8');
+  const wheel = fs.readFileSync('components/home/peek-wheel.tsx', 'utf8');
+  const drops = fs.readFileSync('components/home/featured-drops.tsx', 'utf8');
+  const reviews = fs.readFileSync('components/home/review-wheel.tsx', 'utf8');
+  assert.match(page, /<ReviewWheel reviews=\{reviews\} \/>/);
+  assert.doesNotMatch(page, /qmarquee|makeReviewLoop/);
+  assert.match(drops, /<PeekWheel\b/);
+  assert.match(reviews, /<PeekWheel\b/);
+  assert.match(wheel, /export default function PeekWheel/);
+  assert.equal((wheel.match(/useLayoutEffect\(/g) || []).length, 1);
+});
